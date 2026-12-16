@@ -3,3 +3,4 @@ node_modules/
 .DS_Store
 www/
 ios/App/App/public/
+ios/App/CapApp-SPM/symlinks/
