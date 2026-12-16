@@ -2,6 +2,52 @@
 import { importHealthFile } from '../import/importer.js';
 import { icon, esc } from './dom.js';
 import { fmtDay, dayNum } from '../core/dates.js';
+import { healthKitAvailable } from '../native/health.js';
+import { syncedAgo } from '../import/healthSync.js';
+
+export const HEALTH_PRIVACY_NOTE = `<div class="banner">${icon.shield}<div>Runback reads <b>only your running workouts</b> from Apple Health, on this iPhone. Nothing is uploaded, and Runback never writes to Health.</div></div>`;
+const PERMISSION_HINT = `<p class="small faint" style="margin:10px 0 0">No runs showing? Open the iPhone <b>Settings</b> app › <b>Health</b> › <b>Data Access &amp; Devices</b> › <b>Runback</b> and turn on Workouts, then tap Sync now.</p>`;
+
+function syncSummary(rec) {
+  const l = rec.last || {};
+  const parts = [];
+  if (l.added) parts.push(`${l.added} new run${l.added === 1 ? '' : 's'}`);
+  if (l.updated) parts.push(`${l.updated} updated`);
+  if (l.replacedManual) parts.push(`${l.replacedManual} manual entr${l.replacedManual === 1 ? 'y' : 'ies'} matched`);
+  if (l.deleted) parts.push(`${l.deleted} removed (deleted in Health)`);
+  const inv = Object.values(l.invalid || {}).reduce((a, b) => a + b, 0);
+  if (inv) parts.push(`${inv} skipped as implausible`);
+  return parts.length ? parts.join(' · ') : 'No changes since the last sync';
+}
+
+/** iOS app: connect to / sync with Apple Health. onDone(record) after a successful sync. */
+export function mountHealthConnect(el, app, { onDone } = {}) {
+  const draw = (msg = '') => {
+    const rec = app.kv.healthSync;
+    el.innerHTML = rec?.connected
+      ? `<div class="panel"><div style="display:flex;align-items:center;gap:10px"><span class="dot"></span><b>Connected</b><span class="faint small" style="margin-left:auto">synced ${syncedAgo(rec.lastAt)}</span></div>
+          <p class="small muted" style="margin:10px 0 0">${esc(syncSummary(rec))}. Runback checks for new runs each time you open it.</p>
+          ${rec.runsSeen ? '' : PERMISSION_HINT}${msg}</div>
+        <div class="btn-row" style="margin-top:12px;justify-content:flex-start"><button class="btn btn-secondary btn-sm" data-sync>Sync now</button><button class="btn btn-ghost btn-sm" data-full>Re-read all runs</button></div>`
+      : `<button class="btn btn-primary btn-block" data-connect>${icon.heart} Connect Apple Health</button>
+        <p class="small faint" style="margin:10px 0 0">iOS will ask which data Runback may read. Allow <b>Workouts</b> — heart rate, steps and distance add detail but are optional.</p>${msg}`;
+    el.querySelector('[data-connect]')?.addEventListener('click', () => go({ connect: true, full: true }));
+    el.querySelector('[data-sync]')?.addEventListener('click', () => go({}));
+    el.querySelector('[data-full]')?.addEventListener('click', () => go({ full: true }));
+  };
+  const go = async (opts) => {
+    el.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const btn = el.querySelector('[data-connect],[data-sync]'); if (btn && !opts.full) btn.textContent = 'Syncing…'; else if (btn) btn.textContent = 'Reading Apple Health…';
+    try {
+      const rec = await app.syncHealth(opts);
+      draw();
+      onDone?.(rec);
+    } catch (e) {
+      draw(`<div class="banner" role="alert" style="margin-top:12px">${icon.info}<div><b>Couldn’t read Apple Health.</b> ${esc(e.message || '')}</div></div>`);
+    }
+  };
+  draw();
+}
 
 export const HOW_TO_EXPORT = `
   <ol class="steps">
@@ -86,6 +132,13 @@ const ImportPage = {
   title: () => 'Apple Health',
   render(app) {
     const log = (app.kv.imports || []).filter((i) => !i.demo).slice().reverse();
+    if (healthKitAvailable()) {
+      return `<h1 class="large-title">Apple Health</h1>
+      <p class="subtitle">Your runs come straight from Apple Health — no export needed.</p>
+      ${HEALTH_PRIVACY_NOTE}
+      <div class="section" data-health></div>
+      ${app.mode === 'demo' ? '<p class="list-note">Syncing is off in demo mode.</p>' : ''}`;
+    }
     return `<h1 class="large-title">Apple Health</h1>
       <p class="subtitle">Import your running history from an Apple Health export. Import a fresh export any time — new runs are merged and duplicates are skipped.</p>
       ${PRIVACY_NOTE}
@@ -94,10 +147,11 @@ const ImportPage = {
       <div class="section"><div class="section-head"><h2 class="section-title">Import history</h2></div>
         ${log.length ? `<div class="list">${log.map((i) => `<div class="list-row"><div class="grow"><div class="t">${esc(i.fileName || 'Export')}</div><div class="s">${new Date(i.at).toLocaleString()} · ${i.added} new run${i.added === 1 ? '' : 's'}${i.exportDate ? ` · export from ${fmtDay(dayNum(i.exportDate))}` : ''}</div></div></div>`).join('')}</div>`
           : '<p class="muted small">No imports yet.</p>'}
-        <p class="list-note">This is a manual import. Automatic syncing with Apple Health is planned for the native iOS app and isn’t part of the web beta.</p>
+        <p class="list-note">This is a manual import. In the Runback iPhone app, runs sync from Apple Health automatically.</p>
       </div>`;
   },
   mount(root, app) {
+    if (healthKitAvailable()) { if (app.mode !== 'demo') mountHealthConnect(root.querySelector('[data-health]'), app); return; }
     mountImporter(root.querySelector('[data-importer]'), app, {
       onDone: () => {
         const btn = document.createElement('button');

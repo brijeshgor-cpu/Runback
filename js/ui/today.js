@@ -8,6 +8,8 @@ import { goalTitle } from '../engine/goals.js';
 import { WEEKDAYS, WEEKDAYS_SHORT, weekday, weekIndex, weekStartDn, relativeDay, minutesToHHMM, fmtDay, dayNum, durationWords } from '../core/dates.js';
 import { fmtDist, fmtDistNum, distLabel, fmtMinutes } from '../core/units.js';
 import { preRunPlaylist, openPlaylist } from '../music.js';
+import { healthKitAvailable } from '../native/health.js';
+import { syncedAgo } from '../import/healthSync.js';
 
 function greeting(min) { return min < 12 * 60 ? 'Good morning' : min < 18 * 60 ? 'Good afternoon' : 'Good evening'; }
 
@@ -62,7 +64,7 @@ export function render(app) {
   return `
     <h1 class="large-title">${greeting(d.nowMinutes)}${name ? `, ${esc(name)}` : ''}</h1>
     <p class="subtitle">${sinceText}</p>
-    <div class="data-status"><span class="dot ${lastImport ? '' : 'off'}"></span>${lastImport ? (lastImport.demo ? 'Demo data · fictional' : `Apple Health import · updated ${new Date(lastImport.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`) : 'Manual logging'}${d.analysis.dataStale && lastImport && !lastImport.demo ? ` · <button class="link-btn" style="padding:0;min-height:0;font-size:inherit" data-import>Import newer data</button>` : ''}</div>
+    ${healthKitAvailable() && app.mode !== 'demo' ? (() => { const hs = app.kv.healthSync; return `<div class="data-status"><span class="dot ${hs?.connected ? '' : 'off'}"></span>${hs?.connected ? `Apple Health · synced ${syncedAgo(hs.lastAt)}` : `Apple Health not connected · <button class="link-btn" style="padding:0;min-height:0;font-size:inherit" data-connect-health>Connect</button>`}</div>`; })() : `<div class="data-status"><span class="dot ${lastImport ? '' : 'off'}"></span>${lastImport ? (lastImport.demo ? 'Demo data · fictional' : `Apple Health import · updated ${new Date(lastImport.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`) : 'Manual logging'}${d.analysis.dataStale && lastImport && !lastImport.demo ? ` · <button class="link-btn" style="padding:0;min-height:0;font-size:inherit" data-import>Import newer data</button>` : ''}</div>`}
 
     <section class="section" style="margin-top:22px" aria-label="Today's focus">
       <div class="focus" data-focus="${f.kind}"><div class="eyebrow">${f.eyebrow}</div><h2>${esc(f.title)}</h2><p class="muted" style="margin:0">${esc(f.text)}</p>
@@ -108,6 +110,7 @@ export function mount(root, app) {
   root.querySelector('[data-log]').onclick = () => openLogRun(app, { planId: f.plan?.dn === app.d.todayDn ? f.plan.id : null });
   root.querySelector('[data-planner]').onclick = () => app.push('planner');
   root.querySelectorAll('[data-import]').forEach((b) => b.onclick = () => app.push('import'));
+  root.querySelectorAll('[data-connect-health]').forEach((b) => b.onclick = () => app.push('import'));
   root.querySelector('[data-journey]')?.addEventListener('click', () => app.go('journey'));
   root.querySelectorAll('[data-ach]').forEach((b) => b.onclick = () => import('./achievementsView.js').then((m) => m.openAchievement(app, app.d.achievements.find((a) => a.id === b.dataset.ach))));
   root.querySelector('[data-accept]')?.addEventListener('click', () => addPlan(app, f.cand));

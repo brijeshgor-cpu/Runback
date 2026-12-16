@@ -21,8 +21,9 @@ To redeploy after changes: `CF_ACCOUNT_ID=<id> CF_API_TOKEN=<token> python3 scri
 
 ```bash
 python3 tests/make_fixtures.py tests/fixtures   # synthetic Apple Health exports (fictional)
-npm test                                        # 20 unit tests: importer, ZIP64, merge, engines
+npm test                                        # 27 unit tests: importer, ZIP64, merge, engines, Health sync
 node tests/e2e.cjs                              # browser end-to-end (needs the server above + Playwright)
+node tests/e2e-native.cjs                       # the iOS app's screens, with a fake HealthKit bridge
 ```
 
 The e2e test covers: onboarding with a ZIP import, comeback detection, totals matching records, re-importing the same data (no duplicates), rejecting a non-Health file, manual logging with reflection, milestone unlocks, refusing an implausible entry, accepting a planner suggestion, backup → delete everything → restore, and an empty dataset.
@@ -58,11 +59,15 @@ sw.js        offline app shell
 | Active week | At least min(2, weekly goal) runs. |
 | Planner | Free windows between day start/end minus work (+commute on office days), commitments and 15-minute buffers. Uses only what the user entered — no calendar or weather in the web beta. |
 
-## Path to native iOS
+## iPhone app (Apple Health sync)
 
-The engine and model modules have no DOM dependencies and map directly onto a Swift port (or can run in JavaScriptCore). For the native app:
+The same web app runs inside a native iOS shell (Capacitor 9, `ios/`). In the app, runs come straight from Apple Health — no export file.
 
-- Replace `import/` with a HealthKit reader (`HKWorkoutType`, `HKWorkoutRoute`, statistics for distance, heart rate and step count), feeding the same `normaliseWorkout` shape. Use an anchored query for incremental sync instead of export files.
-- Replace `music.js` "links" provider with a MusicKit provider (authorisation, playback, recently played).
-- Add calendar (EventKit), WeatherKit and daylight as extra inputs to `planner.js` (`freeWindows` already accepts busy intervals).
-- Notifications: drive from `motivation.js` priorities, at most one a day, opt-in.
+- `ios/App/App/CapacitorView.swift` — the `RunbackHealth` plugin: read-only HealthKit access to running workouts (distance, heart rate, step-count cadence, elevation, indoor flag, time zone). Uses an anchored query, so each sync returns only runs added or deleted since the last one.
+- `js/native/health.js` — detects the app and talks to the plugin. In a browser it reports "not native" and the export importer is used.
+- `js/import/healthSync.js` — merges synced runs through the same validation and de-duplication as file imports (a run already imported from an export is matched, not duplicated). Runs deleted in Health are removed. Syncs on launch and whenever the app returns to the foreground.
+- `.github/workflows/ios.yml` — builds on GitHub's Macs. Without Apple secrets it compiles a simulator build; with `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` and `APPLE_TEAM_ID` it signs the app and uploads it to TestFlight.
+
+Local build on a Mac: `npm ci && npm run ios:sync`, then open `ios/App/App.xcodeproj`. (The Capacitor CLI needs Node 24+.)
+
+Still to come natively: MusicKit, EventKit/WeatherKit inputs to `planner.js`, notifications driven by `motivation.js`, route shapes from `HKWorkoutRoute`.

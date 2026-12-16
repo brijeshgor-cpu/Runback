@@ -16,6 +16,8 @@ import * as Planner from './ui/plannerView.js';
 import * as Runs from './ui/runs.js';
 import * as ImportView from './ui/importView.js';
 import { celebrateNew } from './ui/achievementsView.js';
+import { isNative, healthKitAvailable, nativeHealth } from './native/health.js';
+import { syncHealth } from './import/healthSync.js';
 
 const TABS = [
   { id: 'today', label: 'Today', icon: icon.today, view: Today },
@@ -39,6 +41,33 @@ export const app = {
     addEventListener('hashchange', () => { const h = location.hash.replace('#', ''); if (TABS.some((t) => t.id === h) && h !== this.tab) { this.stack = []; this.tab = h; this.render(); } });
     addEventListener('scroll', () => $('.topbar')?.classList.toggle('scrolled', scrollY > 30), { passive: true });
     this.render();
+    if (healthKitAvailable()) {
+      this.syncHealth({ quiet: true });
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.syncHealth({ quiet: true }); });
+    }
+  },
+
+  /** iOS app only: pull new/deleted runs from Apple Health. Quiet syncs (launch, return to app) skip when not connected. */
+  async syncHealth({ quiet = false, full = false, connect = false } = {}) {
+    if (!healthKitAvailable() || this.mode === 'demo') return null;
+    if (quiet && (!this.kv.healthSync?.connected || this._syncing || Date.now() - (this.kv.healthSync.lastAt || 0) < 60000)) return null;
+    if (this._syncing) return this._syncing;
+    const run = async () => {
+      if (connect) await nativeHealth.requestAuthorization();
+      const before = this.d ? this.d.achievements.filter((a) => a.earned).map((a) => a.id) : [];
+      const rec = await syncHealth(this.store, nativeHealth, { full });
+      await this.load();
+      const changed = rec.last.added + rec.last.updated + rec.last.replacedManual + rec.last.deleted > 0;
+      if (this.kv.profile?.onboarded && (changed || !quiet)) this.render();
+      if (changed && this.kv.profile?.onboarded) {
+        const fresh = this.d.achievements.filter((a) => a.earned && !before.includes(a.id));
+        if (fresh.length) setTimeout(() => celebrateNew(this, fresh), 380);
+      }
+      return rec;
+    };
+    this._syncing = run().finally(() => { this._syncing = null; });
+    if (!quiet) return this._syncing;
+    return this._syncing.catch(() => null);
   },
   async load() {
     const [workouts, kv] = await Promise.all([this.store.getAllWorkouts(), this.store.getAllKV()]);
@@ -156,7 +185,7 @@ export function applyTheme(theme) {
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', () => applyTheme(localStorage.getItem('runback.theme') || 'dark'));
 
 app.init();
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if (!isNative() && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 window.runback = app; // handy for debugging in the beta

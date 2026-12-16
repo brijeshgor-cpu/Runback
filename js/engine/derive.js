@@ -30,8 +30,10 @@ export function derive({ workouts, kv }, { todayDn, nowMinutes = 12 * 60 }) {
   // How far the data is known to reach: imports cover up to their export date; manual logs extend it.
   const imports = kv.imports || [];
   const exportDns = imports.filter((i) => i.exportDate).map((i) => dayNum(i.exportDate));
+  // Apple Health sync (iOS app) covers everything up to the day it last ran.
+  if (kv.healthSync?.lastDate) exportDns.push(dayNum(kv.healthSync.lastDate));
   const manualDns = runs.filter((r) => r.source === 'manual').map((r) => r.dn);
-  const hasImport = imports.length > 0;
+  const hasImport = imports.length > 0 || !!kv.healthSync?.lastDate;
   const dataEndDn = hasImport ? Math.max(...exportDns, ...manualDns, -Infinity) : todayDn;
   const analysis = analyseHistory(runs, { breakDays: settings.breakDays, todayDn, dataEndDn: Number.isFinite(dataEndDn) ? dataEndDn : todayDn });
 

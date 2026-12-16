@@ -8,6 +8,8 @@ import { goalTitle, goalDescription } from '../engine/goals.js';
 import { BARRIERS, resetOnboarding } from './onboarding.js';
 import { buildDemo } from '../demo/demoData.js';
 import { validPlaylistUrl, playlists } from '../music.js';
+import { isNative, healthKitAvailable } from '../native/health.js';
+import { syncedAgo } from '../import/healthSync.js';
 
 const chev = icon.chev.replace('<svg', '<svg class="chev"');
 const row = (attr, ic, t, s = '', val = '') => `<button class="list-row" ${attr}><span class="ic">${ic}</span><div class="grow"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}</div>${val ? `<span class="val">${val}</span>` : ''}${chev}</button>`;
@@ -15,8 +17,13 @@ const row = (attr, ic, t, s = '', val = '') => `<button class="list-row" ${attr}
 const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
 /** Saves a file. When Runback runs inside an embedding frame that blocks downloads, offers the text to copy instead. */
 function download(name, text, type) {
-  if (framed) {
-    openSheet({ title: name, body: `<p class="muted small">Downloads aren’t available in this preview window. Copy the contents and save them as <b>${esc(name)}</b>.</p><textarea class="input" readonly style="min-height:200px;font-size:12px">${esc(text.length > 2e6 ? text.slice(0, 2e6) : text)}</textarea><button class="btn btn-primary btn-block" style="margin-top:12px" data-copy>Copy</button>`,
+  if (isNative()) {
+    // In the iOS app, hand the file to the share sheet (Save to Files, AirDrop…) where the web view supports it.
+    const file = new File([text], name, { type });
+    if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return true; }
+  }
+  if (framed || isNative()) {
+    openSheet({ title: name, body: `<p class="muted small">Downloads aren’t available ${isNative() ? 'here' : 'in this preview window'}. Copy the contents and save them as <b>${esc(name)}</b>.</p><textarea class="input" readonly style="min-height:200px;font-size:12px">${esc(text.length > 2e6 ? text.slice(0, 2e6) : text)}</textarea><button class="btn btn-primary btn-block" style="margin-top:12px" data-copy>Copy</button>`,
       onMount: (s) => { s.querySelector('[data-copy]').onclick = async () => { try { await navigator.clipboard.writeText(text); toastMsg('Copied'); } catch { s.querySelector('textarea').select(); toastMsg('Select all and copy'); } }; } });
     return false;
   }
@@ -57,7 +64,7 @@ const SettingsPage = {
         ${row('data-p="planner"', icon.calendar, 'Planner', 'Availability, work hours and commitments')}
       </div></section>
       <section class="section"><div class="section-head"><h2 class="section-title">Integrations</h2></div><div class="list">
-        ${row('data-p="import"', icon.heart, 'Apple Health', lastImport ? `Manual import · last ${new Date(lastImport.at).toLocaleDateString()}` : 'Import your running history')}
+        ${row('data-p="import"', icon.heart, 'Apple Health', healthKitAvailable() ? (app.kv.healthSync?.connected ? `Connected · synced ${syncedAgo(app.kv.healthSync.lastAt)}` : 'Not connected') : lastImport ? `Manual import · last ${new Date(lastImport.at).toLocaleDateString()}` : 'Import your running history')}
         ${row('data-p="playlists"', icon.music, 'Comeback Playlist', `${playlists(app).length} saved`)}
       </div><p class="list-note">The web beta reads Apple Health exports you choose. Automatic Health sync and Apple Music playback are planned for the native iOS app.</p></section>
       <section class="section"><div class="section-head"><h2 class="section-title">Appearance</h2></div><div class="list"><div class="list-row"><span class="ic">${icon.sun}</span><div class="grow"><div class="t">Theme</div></div><div class="seg" role="group" aria-label="Theme">${['dark', 'light', 'system'].map((t) => `<button data-theme-set="${t}" aria-pressed="${theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div></div></section>

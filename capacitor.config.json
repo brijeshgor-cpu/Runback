@@ -1,0 +1,9 @@
+{
+  "appId": "com.bg27.runback",
+  "appName": "runback.",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#131314"
+  }
+}

@@ -10,6 +10,7 @@ export const SOURCES = ['apple-health', 'manual', 'demo'];
  * @property {string} id
  * @property {'apple-health'|'manual'|'demo'} source
  * @property {string|null} sourceName   app/device that recorded it
+ * @property {string|null} externalId   HealthKit workout UUID (iOS app sync only)
  * @property {number} startMs           UTC epoch ms
  * @property {number|null} tzOffsetMin offset of the recorded local time
  * @property {string} localDate         YYYY-MM-DD as experienced by the runner
@@ -60,6 +61,7 @@ export function normaliseWorkout(input) {
     id: String(input.id),
     source: SOURCES.includes(input.source) ? input.source : 'manual',
     sourceName: input.sourceName ? String(input.sourceName).slice(0, 80) : null,
+    externalId: input.externalId ? String(input.externalId).slice(0, 64) : null,
     startMs,
     tzOffsetMin: num(input.tzOffsetMin),
     localDate: input.localDate,

@@ -4,6 +4,7 @@ import { icon, esc } from './dom.js';
 import { openSheet } from './sheets.js';
 import { fmtDay, fmtMonthYear } from '../core/dates.js';
 import { fmtDist } from '../core/units.js';
+import { isNative } from '../native/health.js';
 
 export function achievementGrid(achievements) {
   return `<div class="ach-grid">${achievements.map((a) => `<button class="ach ${a.earned ? '' : 'locked'}" data-ach="${a.id}" ${a.earned ? '' : 'aria-disabled="true"'}><span class="medal">${a.earned ? icon.star : icon.flag}</span><b>${esc(a.title)}</b><span>${a.earned ? fmtDay(a.dn) : esc(a.desc)}</span></button>`).join('')}</div>`;
@@ -37,7 +38,7 @@ export function openAchievement(app, a, fresh = false) {
       const fname = `runback-${a.id}.png`;
       const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
       s.querySelector('[data-dl]').onclick = async () => {
-        if (framed) { // downloads are blocked in embedded previews: show the image to press-and-hold / right-click save
+        if (framed || isNative()) { // downloads are blocked in embedded previews: show the image to press-and-hold / right-click save
           const img = new Image(); img.src = canvas.toDataURL('image/png'); img.alt = a.title; img.style.cssText = 'width:min(100%,300px);border-radius:18px';
           canvas.replaceWith(img); s.querySelector('[data-dl]').textContent = 'Press and hold (or right-click) the image to save'; return;
         }

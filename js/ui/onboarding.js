@@ -1,6 +1,7 @@
 // Short onboarding. Imported history answers the "how did you used to run" questions for the user.
 import { brand, icon, esc, uid } from './dom.js';
-import { mountImporter, HOW_TO_EXPORT, PRIVACY_NOTE } from './importView.js';
+import { mountImporter, mountHealthConnect, HOW_TO_EXPORT, PRIVACY_NOTE, HEALTH_PRIVACY_NOTE } from './importView.js';
+import { healthKitAvailable } from '../native/health.js';
 import { WEEKDAYS_SHORT, fmtDay, durationWords, dateStr, dayNum, isValidDateStr } from '../core/dates.js';
 import { fmtDist, fmtPace } from '../core/units.js';
 import { DEFAULT_AVAILABILITY } from '../engine/planner.js';
@@ -89,18 +90,22 @@ const STEPS = {
     mount: (root, app, ctx) => { const i = root.querySelector('[data-name]'); i.focus(); i.addEventListener('input', () => { ob.name = i.value; ctx.refreshNext(); }); i.addEventListener('keydown', (e) => e.key === 'Enter' && ctx.next()); },
   },
   data: {
-    render: () => `<h1>Bring your running history?</h1><p class="lead">If you used an iPhone or Apple Watch to record runs, Runback can read your Apple Health export to understand your past running — and skip several questions.</p>
-      <div class="choice-list"><button class="choice" data-mode="import" aria-pressed="${ob.dataMode === 'import'}"><span class="ic">${icon.heart}</span><div class="grow"><div>Import Apple Health data</div><div class="s">Processed on this device. Nothing is uploaded.</div></div></button>
-      <button class="choice" data-mode="manual" aria-pressed="${ob.dataMode === 'manual'}"><span class="ic">${icon.edit}</span><div class="grow"><div>Continue without importing</div><div class="s">Answer a few quick questions and log runs yourself. You can import later.</div></div></button></div>`,
+    render: () => { const hk = healthKitAvailable(); return `<h1>Bring your running history?</h1><p class="lead">If you used an iPhone or Apple Watch to record runs, Runback can read ${hk ? 'them from Apple Health' : 'your Apple Health export'} to understand your past running — and skip several questions.</p>
+      <div class="choice-list"><button class="choice" data-mode="import" aria-pressed="${ob.dataMode === 'import'}"><span class="ic">${icon.heart}</span><div class="grow"><div>${hk ? 'Connect Apple Health' : 'Import Apple Health data'}</div><div class="s">${hk ? 'New runs appear automatically. Stays on this iPhone.' : 'Processed on this device. Nothing is uploaded.'}</div></div></button>
+      <button class="choice" data-mode="manual" aria-pressed="${ob.dataMode === 'manual'}"><span class="ic">${icon.edit}</span><div class="grow"><div>Continue without ${hk ? 'connecting' : 'importing'}</div><div class="s">Answer a few quick questions and log runs yourself. You can ${hk ? 'connect' : 'import'} later.</div></div></button></div>`; },
     valid: () => !!ob.dataMode,
     mount: (root, app, ctx) => root.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { ob.dataMode = b.dataset.mode; ctx.rerender(); setTimeout(() => root.querySelector('[data-next]')?.click(), 150); })),
   },
   import: {
-    render: () => `<h1>Import Apple Health</h1>${PRIVACY_NOTE}<details style="margin:18px 0"><summary class="link-btn" style="list-style:none">How do I export from my iPhone?</summary>${HOW_TO_EXPORT}</details><div data-importer></div>`,
+    render: () => (healthKitAvailable()
+      ? `<h1>Connect Apple Health</h1>${HEALTH_PRIVACY_NOTE}<div style="margin-top:18px" data-health></div>`
+      : `<h1>Import Apple Health</h1>${PRIVACY_NOTE}<details style="margin:18px 0"><summary class="link-btn" style="list-style:none">How do I export from my iPhone?</summary>${HOW_TO_EXPORT}</details><div data-importer></div>`),
     valid: () => !!ob.imported,
-    foot: () => `<button class="btn btn-primary btn-block" data-next ${ob.imported ? '' : 'disabled'}>Continue</button><button class="btn btn-ghost btn-block" data-skip>Continue without importing</button>`,
+    foot: () => `<button class="btn btn-primary btn-block" data-next ${ob.imported ? '' : 'disabled'}>Continue</button><button class="btn btn-ghost btn-block" data-skip>Continue without ${healthKitAvailable() ? 'connecting' : 'importing'}</button>`,
     mount: (root, app, ctx) => {
-      mountImporter(root.querySelector('[data-importer]'), app, { onDone: (rec) => { ob.imported = rec; ctx.refreshNext(); } });
+      const onDone = (rec) => { ob.imported = rec; ctx.refreshNext(); };
+      if (healthKitAvailable()) mountHealthConnect(root.querySelector('[data-health]'), app, { onDone });
+      else mountImporter(root.querySelector('[data-importer]'), app, { onDone });
       root.querySelector('[data-skip]').onclick = () => { ob.dataMode = 'manual'; ob.step = 'lastRegular'; ctx.rerender(); };
     },
   },

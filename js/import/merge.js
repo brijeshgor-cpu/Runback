@@ -6,7 +6,7 @@
 //  • A manual entry overlapped by an imported workout is replaced by the imported one.
 import { normaliseWorkout, richness } from '../core/model.js';
 
-const FILLABLE = ['distanceM', 'avgHR', 'cadence', 'cadenceKind', 'elevationGainM', 'indoor', 'route', 'sourceName'];
+const FILLABLE = ['distanceM', 'avgHR', 'cadence', 'cadenceKind', 'elevationGainM', 'indoor', 'route', 'sourceName', 'externalId'];
 
 function overlapFraction(a, b) {
   const aEnd = a.startMs + a.durationSec * 1000, bEnd = b.startMs + b.durationSec * 1000;
