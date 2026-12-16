@@ -13,7 +13,9 @@ cd runback
 python3 -m http.server 8765        # then open http://localhost:8765
 ```
 
-To deploy, upload the folder to any static host (Cloudflare Pages, Netlify, GitHub Pages, S3). HTTPS is needed for offline support (service worker) and "Add to Home Screen".
+**Live beta:** https://runback.fc27-fpl.workers.dev
+
+To redeploy after changes: `CF_ACCOUNT_ID=<id> CF_API_TOKEN=<token> python3 scripts/deploy.py` (bundles the site into a Cloudflare Worker). Any static host also works (Pages, Netlify, GitHub Pages). HTTPS is needed for offline support and "Add to Home Screen".
 
 ## Test it
 
