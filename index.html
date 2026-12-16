@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#131314">
+  <meta name="description" content="runback. — helping you become a runner again.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="runback.">
+  <title>runback.</title>
+  <meta name="claude:search" content="Runback is a mobile-first running comeback app for people returning to running after a break. You import Apple Health running history or log runs, then see a comeback journey timeline, a Then vs Now comparison, a Momentum Score, a planner that finds time to run, and gentle motivation. Dark charcoal design with a lime accent, like a calm habit tracker for runners.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Apply the saved theme before first paint to avoid a flash.
+    (function () { try { var t = localStorage.getItem('runback.theme') || 'dark'; if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; document.documentElement.dataset.theme = t; } catch (e) {} })();
+  </script>
+</head>
+<body>
+  <div id="app" aria-live="polite"><div style="min-height:100dvh;display:grid;place-items:center"><span class="brand xl"><span class="run">run</span><span class="back">back.</span></span></div></div>
+  <noscript><p style="padding:24px">Runback needs JavaScript to run.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
