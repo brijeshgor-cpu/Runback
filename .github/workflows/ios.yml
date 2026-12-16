@@ -30,7 +30,7 @@ jobs:
         run: npm ci
 
       - name: Unit tests
-        run: npm test
+        run: python3 tests/make_fixtures.py tests/fixtures && npm test
 
       - name: Copy the web app into the iOS project
         run: npm run build:www && npx cap sync ios
