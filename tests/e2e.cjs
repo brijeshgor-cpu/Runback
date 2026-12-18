@@ -88,7 +88,7 @@ const SHOTS = process.env.SHOTS || null;
   // --- Log a manual run with a reflection ---
   await p.click('[data-tab="today"]');
   await p.click('[data-log]');
-  await p.fill('#ldm', '31'); await p.fill('#lds', '10');
+  await p.evaluate((v) => document.querySelector('[data-wheel="dur"]').wheel.set(v, false), { h: 0, m: 31, s: 10 });
   await p.fill('#ldi', '5.02');
   await p.click('form details summary');
   await p.click('[data-scale="enjoyment"] [data-v="5"]');
@@ -106,7 +106,7 @@ const SHOTS = process.env.SHOTS || null;
 
   // --- Validation of bad manual input ---
   await p.click('[data-log]');
-  await p.fill('#ldm', '3'); await p.fill('#ldi', '10');
+  await p.evaluate((v) => document.querySelector('[data-wheel="dur"]').wheel.set(v, false), { h: 0, m: 3, s: 0 }); await p.fill('#ldi', '10');
   await p.click('form [type=submit]');
   assert.match(await p.textContent('[data-err]'), /don’t look right/);
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);

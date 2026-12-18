@@ -32,7 +32,7 @@ const SHOTS = process.env.SHOTS;
   await p.click('[data-log]');
   assert.equal(await p.$('[data-same]'), null, 'no "same as last" before any run');
   await p.click('[data-mins="30"]');
-  assert.equal(await p.inputValue('#ldm'), '30');
+  assert.deepEqual(await p.evaluate(() => document.querySelector('[data-wheel="dur"]').wheel.get()), { h: 0, m: 30, s: 0 });
   await p.fill('#ldi', '4');
   await p.click('button[type=submit]');
   await p.waitForFunction(() => window.runback.state.workouts.length === 1);
@@ -79,22 +79,34 @@ const SHOTS = process.env.SHOTS;
   assert.equal(await p.$('[data-checkin]'), null, 'check-in gone once recent days are answered');
   step('"Yes, log it" opens the sheet on that day; check-in clears');
 
-  // Duration boxes: hours/minutes/seconds, no ":" needed (iOS numeric keypads have none)
+  // Duration wheel: real interactions — scroll the minutes column, tap an hour, arrow-key the seconds.
+  const durGet = () => p.evaluate(() => document.querySelector('[data-wheel="dur"]').wheel.get());
   await p.click('[data-log]');
-  await p.fill('#ldh', '1'); await p.fill('#ldm', '5'); await p.fill('#lds', '75');
+  await p.waitForTimeout(400);
+  { const g = await durGet(); assert.deepEqual(g, { h: 0, m: 30, s: 0 }, 'new runs start at 30 min: ' + JSON.stringify(g) + JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('[data-wheel="dur"] .wheel-col')].map((c) => [c.scrollTop, c.clientHeight, c.scrollHeight])))); }
+  const minCol = p.locator('[data-wheel="dur"] .wheel-col[data-key="m"]');
+  await minCol.evaluate((c) => { c.scrollTop = 5 * 34; });
+  await p.waitForFunction(() => document.querySelector('[data-wheel="dur"]').wheel.get().m === 5);
+  await p.locator('[data-wheel="dur"] .wheel-col[data-key="h"] .wheel-item[data-v="1"]').click();
+  await p.waitForFunction(() => document.querySelector('[data-wheel="dur"]').wheel.get().h === 1);
+  const secCol = p.locator('[data-wheel="dur"] .wheel-col[data-key="s"]');
+  await secCol.focus();
+  for (let i = 0; i < 30; i++) await p.keyboard.press('ArrowDown');
+  assert.equal(await secCol.getAttribute('aria-valuenow'), '30');
+  await p.waitForTimeout(400);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/wheel.png` });
   await p.click('button[type=submit]');
-  assert.match(await p.textContent('[data-err]'), /seconds below 60/);
-  await p.fill('#lds', '30');
-  await p.click('button[type=submit]');
-  await p.waitForFunction(() => window.runback.state.workouts.length === 5);
-  assert.ok(await p.evaluate(() => window.runback.state.workouts.some((w) => w.durationSec === 3930)));
+  await p.waitForFunction(() => window.runback.state.workouts.some((w) => w.durationSec === 3930));
+  step('duration wheel: scroll, tap and arrow keys set 1:05:30');
   await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-  await p.click('[data-log]');
-  await p.fill('#ldm', '75');
+
+  // A zero duration is refused
+  await p.click('[data-log]'); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('[data-wheel="dur"]').wheel.set({ h: 0, m: 0, s: 0 }, false));
   await p.click('button[type=submit]');
-  await p.waitForFunction(() => window.runback.state.workouts.some((w) => w.durationSec === 4500));
-  step('duration as hr/min/sec: 1:05:30 and 75 min accepted, 75 sec rejected');
-  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  assert.match(await p.textContent('[data-err]'), /at least 1 minute/);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  step('zero duration refused');
 
   // Apple Health import is still available, in Settings
   await p.click('.topbar [data-open-settings]');

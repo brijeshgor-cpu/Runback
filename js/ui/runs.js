@@ -2,6 +2,7 @@
 import { icon, esc, uid } from './dom.js';
 import { openSheet, confirmSheet } from './sheets.js';
 import { routeSvg } from './charts.js';
+import { wheelHtml, mountWheel, range } from './wheel.js';
 import { dateStr, dayNum, isValidDateStr, fmtDay, fmtWeekdayDate, minutesToHHMM, hhmmToMinutes, WEEKDAYS_SHORT, weekday, fmtMonthYear, DAY_MS } from '../core/dates.js';
 import { fmtDist, fmtDistNum, fmtPace, fmtDuration, fromDisplayDist, distLabel } from '../core/units.js';
 
@@ -59,20 +60,11 @@ export async function logSameAsLast(app, ds, minutes = null) {
   return w;
 }
 
-/** Duration in seconds -> {h, m, s} strings for the three boxes (blank when zero/unknown). */
+/** Duration in seconds -> wheel positions. New runs start at 30 minutes. */
 function durParts(sec) {
-  if (!sec) return { h: '', m: '', s: '' };
-  const t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
-  return { h: h ? String(h) : '', m: String(m), s: r ? String(r) : '' };
-}
-/** Reads the hr/min/sec boxes. Minutes may exceed 59 (e.g. 75 min). Returns seconds, null if empty, 'bad' if invalid. */
-function readDuration(root) {
-  const v = ['#ldh', '#ldm', '#lds'].map((q) => root.querySelector(q).value.trim());
-  if (v.every((x) => x === '')) return null;
-  if (v.some((x) => x !== '' && !/^\d+$/.test(x))) return 'bad';
-  const [h, m, s] = v.map((x) => Number(x || 0));
-  if (s >= 60) return 'bad';
-  return h * 3600 + m * 60 + s;
+  if (!sec) return { h: 0, m: 30, s: 0 };
+  const t = Math.min(Math.round(sec), 9 * 3600 + 59 * 60 + 59);
+  return { h: Math.floor(t / 3600), m: Math.floor((t % 3600) / 60), s: t % 60 };
 }
 
 export function openLogRun(app, { workout = null, planId = null, reflectOnly = false, date: dateIn = null } = {}) {
@@ -92,11 +84,12 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
       ${last ? `<button type="button" class="list-row quick-repeat" data-same style="margin-bottom:14px"><span class="ic">${icon.run}</span><div class="grow"><div class="t">Same as last run</div><div class="s">${esc(lastRunLabel(last, u))} · saves straight away</div></div></button>` : ''}
       <div class="input-row"><div class="field"><label for="ld">Date</label><input class="input" type="date" id="ld" value="${date}" max="${dateStr(d.todayDn)}" required></div>
       <div class="field"><label for="lt">Start time</label><input class="input" type="time" id="lt" value="${time}"></div></div>
-      <div class="field"><div class="label" id="ldu-l">Duration</div><div class="dur" role="group" aria-labelledby="ldu-l">
-        <label class="dur-part"><input class="input" id="ldh" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" value="${dp.h}" aria-label="Hours"><span>hr</span></label>
-        <label class="dur-part"><input class="input" id="ldm" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="0" value="${dp.m}" aria-label="Minutes" autofocus><span>min</span></label>
-        <label class="dur-part"><input class="input" id="lds" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" value="${dp.s}" aria-label="Seconds"><span>sec</span></label></div></div>
-      <div class="chips" style="margin:-4px 0 14px" role="group" aria-label="Quick durations">${[20, 30, 45].map((m) => `<button type="button" class="chip" data-mins="${m}">${m} min</button>`).join('')}</div>
+      <div class="field"><div class="label" id="ldu-l">Duration</div>${wheelHtml('dur', [
+        { key: 'h', values: range(0, 9), unit: 'hr', label: 'Hours', selected: dp.h },
+        { key: 'm', values: range(0, 59), unit: 'min', label: 'Minutes', selected: dp.m },
+        { key: 's', values: range(0, 59), unit: 'sec', label: 'Seconds', selected: dp.s, fmt: (n) => String(n).padStart(2, '0') },
+      ], { label: 'Duration' })}</div>
+      <div class="chips" style="margin:-2px 0 14px" role="group" aria-label="Quick durations">${[20, 30, 45].map((m) => `<button type="button" class="chip" data-mins="${m}">${m} min</button>`).join('')}</div>
       <div class="input-row"><div class="field"><label for="ldi">Distance <span class="faint">(optional)</span></label><div class="input-suffix"><input class="input" id="ldi" type="number" step="0.01" min="0" inputmode="decimal" value="${workout?.distanceM != null ? fmtDistNum(workout.distanceM, u, 2) : ''}"><span>${distLabel(u)}</span></div></div><div></div></div>
       <div class="field"><div class="label">Where</div><div class="seg" role="group" aria-label="Where"><button type="button" data-in="0" aria-pressed="${workout?.indoor !== true}">Outdoors</button><button type="button" data-in="1" aria-pressed="${workout?.indoor === true}">Treadmill</button></div></div>`}
       <details ${workout || isImported ? 'open' : ''} style="margin:8px 0 18px"><summary class="link-btn" style="list-style:none">How did it go? <span class="faint">(optional, a few seconds)</span></summary><div style="padding-top:8px">${reflectionFields(refl)}</div></details>
@@ -104,8 +97,10 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
       <button class="btn btn-primary btn-block" type="submit">${workout ? 'Save' : 'Save run'}</button></form>`,
     onMount: (s, close) => {
       bindScales(s, refl);
+      const durEl = s.querySelector('[data-wheel="dur"]');
+      const durWheel = durEl ? mountWheel(durEl, () => s.querySelectorAll('[data-mins]').forEach((x) => x.setAttribute('aria-pressed', 'false'))) : null;
       s.querySelectorAll('[data-mins]').forEach((b) => b.onclick = () => {
-        s.querySelector('#ldh').value = ''; s.querySelector('#ldm').value = b.dataset.mins; s.querySelector('#lds').value = '';
+        durWheel.set({ h: 0, m: Number(b.dataset.mins), s: 0 });
         s.querySelectorAll('[data-mins]').forEach((x) => x.setAttribute('aria-pressed', x === b));
       });
       s.querySelector('[data-same]')?.addEventListener('click', async () => {
@@ -126,9 +121,9 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
           const ds = s.querySelector('#ld').value, tm = hhmmToMinutes(s.querySelector('#lt').value) ?? 12 * 60;
           if (!isValidDateStr(ds)) return err('Please choose a date.');
           if (dayNum(ds) > d.todayDn) return err('That date is in the future.');
-          const dur = readDuration(s);
-          if (dur === 'bad') return err('Use whole numbers, and seconds below 60.');
-          if (!dur || dur < 60) return err('Enter how long you ran — at least 1 minute.');
+          const dv = durWheel.get();
+          const dur = dv.h * 3600 + dv.m * 60 + dv.s;
+          if (dur < 60) return err('Set how long you ran — at least 1 minute.');
           if (dur > 12 * 3600) return err('That duration looks too long.');
           const distIn = s.querySelector('#ldi').value.trim();
           let distanceM = null;

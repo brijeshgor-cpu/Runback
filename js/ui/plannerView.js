@@ -4,6 +4,10 @@ import { openSheet, closeSheet } from './sheets.js';
 import { suggestRuns, nextOpportunity, slotLabel, freeText, DEFAULT_AVAILABILITY, TIME_BAND_LABEL } from '../engine/planner.js';
 import { WEEKDAYS_SHORT, WEEKDAYS, weekday, weekIndex, relativeDay, fmtWeekdayDate, minutesToHHMM, hhmmToMinutes, fmtDayShort, weekStartDn, dateStr, dayNum } from '../core/dates.js';
 import { REASON_LABELS } from '../engine/insights.js';
+import { wheelHtml, mountWheel, range } from './wheel.js';
+
+/** 0–240 in 5-minute steps, plus a saved value that isn't on that grid (e.g. 12). */
+const commuteValues = (cur) => [...new Set([...range(0, 240, 5), Number(cur) || 0])].sort((a, b) => a - b);
 
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export function availability(app) { return { ...DEFAULT_AVAILABILITY, ...(app.kv.availability || {}) }; }
@@ -145,7 +149,7 @@ const AvailabilityPage = {
       <div class="section"><div class="field"><div class="label">Working days</div>${dayChips(av.workDays, 'wd')}</div>
         <div class="input-row"><div class="field"><label for="ws">Work starts</label><input class="input" type="time" id="ws" value="${av.workStart}"></div><div class="field"><label for="we">Work ends</label><input class="input" type="time" id="we" value="${av.workEnd}"></div></div>
         <div class="field"><div class="label">Office days (the rest are home-working)</div>${dayChips(av.officeDays, 'od')}</div>
-        <div class="field"><label for="cm">Commute each way (minutes)</label><input class="input" type="number" id="cm" min="0" max="240" inputmode="numeric" value="${av.commuteMin}"></div>
+        <div class="field"><div class="label" id="cm-l">Commute each way</div>${wheelHtml('commute', [{ key: 'm', values: commuteValues(av.commuteMin), unit: 'min', label: 'Commute each way, minutes', selected: av.commuteMin }], { label: 'Commute each way' })}</div>
         <div class="input-row"><div class="field"><label for="ds">Day starts</label><input class="input" type="time" id="ds" value="${av.dayStart}"></div><div class="field"><label for="de">Latest finish</label><input class="input" type="time" id="de" value="${av.dayEnd}"></div></div>
         <div class="field"><div class="label">Preferred times to run</div><div class="chips">${Object.entries(TIME_BAND_LABEL).map(([k, v]) => `<button class="chip" data-pt="${k}" aria-pressed="${av.preferredTimes.includes(k)}">${v}</button>`).join('')}</div></div>
         <div class="field"><div class="label">Preferred session length</div><div class="chips">${[15, 20, 25, 30, 45, 60].map((n) => `<button class="chip" data-sl="${n}" aria-pressed="${av.sessionMinutes === n}">${n} min</button>`).join('')}</div></div>
@@ -162,9 +166,10 @@ const AvailabilityPage = {
       av[key] = av[key].includes(v) ? av[key].filter((x) => x !== v) : [...av[key], v];
       b.setAttribute('aria-pressed', av[key].includes(v));
     });
+    const commuteWheel = mountWheel(root.querySelector('[data-wheel="commute"]'));
     toggle('wd', 'workDays'); toggle('od', 'officeDays'); toggle('pt', 'preferredTimes');
     root.querySelectorAll('[data-sl]').forEach((b) => b.onclick = () => { av.sessionMinutes = Number(b.dataset.sl); root.querySelectorAll('[data-sl]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
-    const collect = () => ({ ...av, workStart: root.querySelector('#ws').value || av.workStart, workEnd: root.querySelector('#we').value || av.workEnd, commuteMin: Math.max(0, Number(root.querySelector('#cm').value) || 0), dayStart: root.querySelector('#ds').value || av.dayStart, dayEnd: root.querySelector('#de').value || av.dayEnd });
+    const collect = () => ({ ...av, workStart: root.querySelector('#ws').value || av.workStart, workEnd: root.querySelector('#we').value || av.workEnd, commuteMin: commuteWheel.get().m, dayStart: root.querySelector('#ds').value || av.dayStart, dayEnd: root.querySelector('#de').value || av.dayEnd });
     root.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { await app.setKV('availability', { ...collect(), commitments: av.commitments.filter((c) => c.id !== b.dataset.rm) }); });
     root.querySelector('[data-save]').onclick = async () => {
       const next = collect();
