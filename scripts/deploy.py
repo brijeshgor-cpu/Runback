@@ -35,7 +35,7 @@ export default {{
     const f = FILES[path];
     if (!f) return new Response('Not found', {{ status: 404, headers: SEC }});
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', {{ status: 405 }});
-    const headers = {{ ...SEC, 'Content-Type': f.t, 'ETag': ETAG, 'Cache-Control': path === '/sw.js' || path === '/index.html' ? 'no-cache' : 'public, max-age=300' }};
+    const headers = {{ ...SEC, 'Content-Type': f.t, 'ETag': ETAG, 'Cache-Control': 'no-cache' }};
     if (req.headers.get('If-None-Match') === ETAG) return new Response(null, {{ status: 304, headers }});
     return new Response(req.method === 'HEAD' ? null : bytes(f), {{ headers }});
   }},
