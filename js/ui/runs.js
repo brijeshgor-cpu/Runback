@@ -3,7 +3,7 @@ import { icon, esc, uid } from './dom.js';
 import { openSheet, confirmSheet } from './sheets.js';
 import { routeSvg } from './charts.js';
 import { dateStr, dayNum, isValidDateStr, fmtDay, fmtWeekdayDate, minutesToHHMM, hhmmToMinutes, WEEKDAYS_SHORT, weekday, fmtMonthYear, DAY_MS } from '../core/dates.js';
-import { fmtDist, fmtDistNum, fmtPace, fmtDuration, parseDurationInput, fromDisplayDist, distLabel } from '../core/units.js';
+import { fmtDist, fmtDistNum, fmtPace, fmtDuration, fromDisplayDist, distLabel } from '../core/units.js';
 
 const SCALES = {
   before: { q: 'Before: how were you feeling?', lo: 'Low', hi: 'Great' },
@@ -59,12 +59,29 @@ export async function logSameAsLast(app, ds, minutes = null) {
   return w;
 }
 
+/** Duration in seconds -> {h, m, s} strings for the three boxes (blank when zero/unknown). */
+function durParts(sec) {
+  if (!sec) return { h: '', m: '', s: '' };
+  const t = Math.round(sec), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), r = t % 60;
+  return { h: h ? String(h) : '', m: String(m), s: r ? String(r) : '' };
+}
+/** Reads the hr/min/sec boxes. Minutes may exceed 59 (e.g. 75 min). Returns seconds, null if empty, 'bad' if invalid. */
+function readDuration(root) {
+  const v = ['#ldh', '#ldm', '#lds'].map((q) => root.querySelector(q).value.trim());
+  if (v.every((x) => x === '')) return null;
+  if (v.some((x) => x !== '' && !/^\d+$/.test(x))) return 'bad';
+  const [h, m, s] = v.map((x) => Number(x || 0));
+  if (s >= 60) return 'bad';
+  return h * 3600 + m * 60 + s;
+}
+
 export function openLogRun(app, { workout = null, planId = null, reflectOnly = false, date: dateIn = null } = {}) {
   const d = app.d, u = app.units;
   const isImported = !!workout && (reflectOnly || workout.source !== 'manual');
   const now = new Date();
   const date = workout ? workout.localDate : dateIn || dateStr(d.todayDn);
   const last = !workout ? lastRun(app) : null;
+  const dp = durParts(workout?.durationSec);
   const plan = planId ? d.plans.find((p) => p.id === planId) : null;
   const time = workout?.localMinutes != null ? minutesToHHMM(workout.localMinutes) : plan ? minutesToHHMM(plan.start) : minutesToHHMM(Math.max(0, Math.round((now.getHours() * 60 + now.getMinutes() - 30) / 5) * 5));
   const refl = { ...(workout?.reflection || {}) };
@@ -75,9 +92,12 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
       ${last ? `<button type="button" class="list-row quick-repeat" data-same style="margin-bottom:14px"><span class="ic">${icon.run}</span><div class="grow"><div class="t">Same as last run</div><div class="s">${esc(lastRunLabel(last, u))} · saves straight away</div></div></button>` : ''}
       <div class="input-row"><div class="field"><label for="ld">Date</label><input class="input" type="date" id="ld" value="${date}" max="${dateStr(d.todayDn)}" required></div>
       <div class="field"><label for="lt">Start time</label><input class="input" type="time" id="lt" value="${time}"></div></div>
-      <div class="input-row"><div class="field"><label for="ldu">Duration</label><input class="input" id="ldu" inputmode="numeric" placeholder="mm:ss" value="${workout ? fmtDuration(workout.durationSec) : ''}" autofocus aria-describedby="ldu-h"><div class="xsmall faint" id="ldu-h" style="margin-top:4px">e.g. 28:30 or 1:05:00</div></div>
-      <div class="field"><label for="ldi">Distance <span class="faint">(optional)</span></label><div class="input-suffix"><input class="input" id="ldi" type="number" step="0.01" min="0" inputmode="decimal" value="${workout?.distanceM != null ? fmtDistNum(workout.distanceM, u, 2) : ''}"><span>${distLabel(u)}</span></div></div></div>
+      <div class="field"><div class="label" id="ldu-l">Duration</div><div class="dur" role="group" aria-labelledby="ldu-l">
+        <label class="dur-part"><input class="input" id="ldh" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" value="${dp.h}" aria-label="Hours"><span>hr</span></label>
+        <label class="dur-part"><input class="input" id="ldm" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="0" value="${dp.m}" aria-label="Minutes" autofocus><span>min</span></label>
+        <label class="dur-part"><input class="input" id="lds" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" value="${dp.s}" aria-label="Seconds"><span>sec</span></label></div></div>
       <div class="chips" style="margin:-4px 0 14px" role="group" aria-label="Quick durations">${[20, 30, 45].map((m) => `<button type="button" class="chip" data-mins="${m}">${m} min</button>`).join('')}</div>
+      <div class="input-row"><div class="field"><label for="ldi">Distance <span class="faint">(optional)</span></label><div class="input-suffix"><input class="input" id="ldi" type="number" step="0.01" min="0" inputmode="decimal" value="${workout?.distanceM != null ? fmtDistNum(workout.distanceM, u, 2) : ''}"><span>${distLabel(u)}</span></div></div><div></div></div>
       <div class="field"><div class="label">Where</div><div class="seg" role="group" aria-label="Where"><button type="button" data-in="0" aria-pressed="${workout?.indoor !== true}">Outdoors</button><button type="button" data-in="1" aria-pressed="${workout?.indoor === true}">Treadmill</button></div></div>`}
       <details ${workout || isImported ? 'open' : ''} style="margin:8px 0 18px"><summary class="link-btn" style="list-style:none">How did it go? <span class="faint">(optional, a few seconds)</span></summary><div style="padding-top:8px">${reflectionFields(refl)}</div></details>
       <div data-err class="small" role="alert" style="color:#ff8a80;margin-bottom:10px"></div>
@@ -85,7 +105,7 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
     onMount: (s, close) => {
       bindScales(s, refl);
       s.querySelectorAll('[data-mins]').forEach((b) => b.onclick = () => {
-        s.querySelector('#ldu').value = `${b.dataset.mins}:00`;
+        s.querySelector('#ldh').value = ''; s.querySelector('#ldm').value = b.dataset.mins; s.querySelector('#lds').value = '';
         s.querySelectorAll('[data-mins]').forEach((x) => x.setAttribute('aria-pressed', x === b));
       });
       s.querySelector('[data-same]')?.addEventListener('click', async () => {
@@ -106,8 +126,9 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
           const ds = s.querySelector('#ld').value, tm = hhmmToMinutes(s.querySelector('#lt').value) ?? 12 * 60;
           if (!isValidDateStr(ds)) return err('Please choose a date.');
           if (dayNum(ds) > d.todayDn) return err('That date is in the future.');
-          const dur = parseDurationInput(s.querySelector('#ldu').value);
-          if (!dur || dur < 60) return err('Enter how long you ran, e.g. 25:00.');
+          const dur = readDuration(s);
+          if (dur === 'bad') return err('Use whole numbers, and seconds below 60.');
+          if (!dur || dur < 60) return err('Enter how long you ran — at least 1 minute.');
           if (dur > 12 * 3600) return err('That duration looks too long.');
           const distIn = s.querySelector('#ldi').value.trim();
           let distanceM = null;

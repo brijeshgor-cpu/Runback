@@ -32,7 +32,7 @@ const SHOTS = process.env.SHOTS;
   await p.click('[data-log]');
   assert.equal(await p.$('[data-same]'), null, 'no "same as last" before any run');
   await p.click('[data-mins="30"]');
-  assert.equal(await p.inputValue('#ldu'), '30:00');
+  assert.equal(await p.inputValue('#ldm'), '30');
   await p.fill('#ldi', '4');
   await p.click('button[type=submit]');
   await p.waitForFunction(() => window.runback.state.workouts.length === 1);
@@ -78,6 +78,23 @@ const SHOTS = process.env.SHOTS;
   await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   assert.equal(await p.$('[data-checkin]'), null, 'check-in gone once recent days are answered');
   step('"Yes, log it" opens the sheet on that day; check-in clears');
+
+  // Duration boxes: hours/minutes/seconds, no ":" needed (iOS numeric keypads have none)
+  await p.click('[data-log]');
+  await p.fill('#ldh', '1'); await p.fill('#ldm', '5'); await p.fill('#lds', '75');
+  await p.click('button[type=submit]');
+  assert.match(await p.textContent('[data-err]'), /seconds below 60/);
+  await p.fill('#lds', '30');
+  await p.click('button[type=submit]');
+  await p.waitForFunction(() => window.runback.state.workouts.length === 5);
+  assert.ok(await p.evaluate(() => window.runback.state.workouts.some((w) => w.durationSec === 3930)));
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.click('[data-log]');
+  await p.fill('#ldm', '75');
+  await p.click('button[type=submit]');
+  await p.waitForFunction(() => window.runback.state.workouts.some((w) => w.durationSec === 4500));
+  step('duration as hr/min/sec: 1:05:30 and 75 min accepted, 75 sec rejected');
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 
   // Apple Health import is still available, in Settings
   await p.click('.topbar [data-open-settings]');

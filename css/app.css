@@ -310,3 +310,14 @@ textarea.input { min-height: 90px; resize: vertical; }
 .choice .ic svg { width: 20px; height: 20px; }
 .content { min-width: 0; }
 .sheet:focus { outline: none; }
+
+/* Duration as hr / min / sec boxes: iOS numeric keypads have no ":" key. */
+.dur { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.dur-part { position: relative; display: block; min-width: 0; }
+.dur-part .input { padding-right: 46px; }
+.dur-part span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 15px; pointer-events: none; }
+
+/* iOS Safari gives date/time inputs an intrinsic width that overflows grid cells. */
+.input-row > *, .field { min-width: 0; }
+input[type=date].input, input[type=time].input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
+input[type=date].input::-webkit-date-and-time-value, input[type=time].input::-webkit-date-and-time-value { text-align: left; }
