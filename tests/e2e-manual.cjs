@@ -1,0 +1,91 @@
+// Manual logging: quick durations, one-tap "Same as last run", and the "Did you run?" check-in.
+const { chromium } = require('playwright');
+const assert = require('assert');
+const BASE = process.env.BASE || 'http://localhost:8765/index.html';
+const SHOTS = process.env.SHOTS;
+
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+  const step = (s) => console.log('✓', s);
+  const count = () => p.evaluate(() => window.runback.state.workouts.length);
+  await p.goto(BASE);
+
+  await p.click('text=Get started');
+  await p.fill('[data-name]', 'Pat'); await p.click('[data-next]');
+  await p.click('[data-lr="1to2y"]'); await p.waitForTimeout(250);
+  await p.click('[data-fq="2"]'); await p.waitForTimeout(250);
+  await p.click('[data-ds="3to5"]'); await p.waitForTimeout(250);
+  await p.click('[data-sa="no"]'); await p.waitForTimeout(250);
+  await p.click('[data-next]');
+  for (let i = 0; i < 7; i++) await p.click(`[data-day="${i}"]`);
+  await p.click('[data-next]'); await p.click('[data-next]'); await p.click('[data-next]');
+  await p.click('[data-finish]');
+  await p.waitForSelector('[data-total-runs]');
+  assert.equal(await p.$('[data-checkin]'), null, 'never asks about days before joining');
+  step('manual onboarding; no check-in on day one');
+
+  // Quick duration chip, distance optional
+  await p.click('[data-log]');
+  assert.equal(await p.$('[data-same]'), null, 'no "same as last" before any run');
+  await p.click('[data-mins="30"]');
+  assert.equal(await p.inputValue('#ldu'), '30:00');
+  await p.fill('#ldi', '4');
+  await p.click('button[type=submit]');
+  await p.waitForFunction(() => window.runback.state.workouts.length === 1);
+  step('logged with the 30 min chip');
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
+  // One-tap repeat
+  await p.click('[data-log]');
+  assert.match(await p.textContent('[data-same]'), /30 min · 4\.0 km/);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/log-sheet.png` });
+  await p.click('[data-same]');
+  await p.waitForFunction(() => window.runback.state.workouts.length === 2);
+  const two = await p.evaluate(() => window.runback.state.workouts.map((w) => [w.durationSec, w.distanceM, w.source]));
+  assert.deepEqual(two[1], [1800, 4000, 'manual']);
+  step('"Same as last run" logged in one tap');
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
+  // Pretend the runner joined 4 days ago: the check-in asks about recent usual days with nothing logged.
+  await p.evaluate(async () => { await window.runback.updateProfile({ onboardedAt: Date.now() - 4 * 86400000 }); });
+  await p.waitForSelector('[data-checkin]');
+  assert.match(await p.textContent('[data-checkin]'), /Did you run yesterday\?/);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/checkin.png` });
+  await p.click('[data-ci-same]');
+  await p.waitForFunction(() => window.runback.state.workouts.length === 3);
+  const y = await p.evaluate(() => { const d = window.runback.d; return d.runs.some((r) => r.dn === d.todayDn - 1); });
+  assert.ok(y, 'run logged on yesterday');
+  step('check-in "Yes · same as last" logs yesterday');
+
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.waitForSelector('[data-checkin]');
+  assert.match(await p.textContent('[data-checkin]'), /Did you run on \w+day\?/);
+  await p.click('[data-ci-no]');
+  await p.waitForFunction(() => Object.values(window.runback.kv.checkins || {}).includes('no'));
+  step('"No, I didn’t" recorded; asks about the day before next');
+
+  await p.waitForSelector('[data-checkin]');
+  await p.click('[data-ci-log]');
+  const want = await p.evaluate(() => { const d = window.runback.d; return new Date((d.todayDn - 3) * 86400000).toISOString().slice(0, 10); });
+  assert.equal(await p.inputValue('#ld'), want, 'log sheet opens on the asked day');
+  await p.click('[data-mins="20"]');
+  await p.click('button[type=submit]');
+  await p.waitForFunction(() => window.runback.state.workouts.length === 4);
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  assert.equal(await p.$('[data-checkin]'), null, 'check-in gone once recent days are answered');
+  step('"Yes, log it" opens the sheet on that day; check-in clears');
+
+  // Apple Health import is still available, in Settings
+  await p.click('.topbar [data-open-settings]');
+  await p.click('[data-p="import"]');
+  await p.waitForSelector('[data-importer] input[type=file]', { state: 'attached' });
+  step('Apple Health import available in Settings');
+
+  assert.deepEqual(errs, []);
+  step('no console errors');
+  await b.close();
+})().catch((e) => { console.error('✗', e); process.exit(1); });

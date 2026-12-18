@@ -21,8 +21,9 @@ To redeploy after changes: `CF_ACCOUNT_ID=<id> CF_API_TOKEN=<token> python3 scri
 
 ```bash
 python3 tests/make_fixtures.py tests/fixtures   # synthetic Apple Health exports (fictional)
-npm test                                        # 27 unit tests: importer, ZIP64, merge, engines, Health sync
+npm test                                        # 32 unit tests: importer, ZIP64, merge, engines, Health sync, check-ins
 node tests/e2e.cjs                              # browser end-to-end (needs the server above + Playwright)
+node tests/e2e-manual.cjs                       # quick logging and the "Did you run?" check-in
 node tests/e2e-native.cjs                       # the iOS app's screens, with a fake HealthKit bridge
 ```
 
@@ -58,6 +59,13 @@ sw.js        offline app shell
 | Momentum (0–100) | Weekly goal 40 · chosen days 25 · weeks with a run 20 · coming back after a quiet week 15. Complete weeks in the last 28 days; extra/long/fast runs add nothing; paused weeks excluded; hidden until two full weeks. |
 | Active week | At least min(2, weekly goal) runs. |
 | Planner | Free windows between day start/end minus work (+commute on office days), commitments and 15-minute buffers. Uses only what the user entered — no calendar or weather in the web beta. |
+
+## Manual logging first
+
+Runback is manual-first: onboarding asks a few questions instead of importing, and Apple Health (export import on the web, live sync in the iPhone app) is optional, under Settings › Apple Health.
+
+- **Log a run** offers one-tap *Same as last run* (copies duration, distance and indoor/outdoor) and 20/30/45-minute quick durations; distance is optional.
+- **Check-in** (`js/engine/checkin.js`): if a planned run or usual running day in the last 3 days has nothing logged, Today asks “Did you run yesterday?” — *Yes · same as last*, *Yes, log it*, or *No, I didn’t*. Days before the runner joined are never asked about, each day is asked once, and no check-ins appear while Apple Health sync is on. Answers are kept 30 days and included in backups.
 
 ## iPhone app (Apple Health sync)
 

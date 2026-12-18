@@ -10,6 +10,17 @@ import { fmtDist, fmtDistNum, distLabel, fmtMinutes } from '../core/units.js';
 import { preRunPlaylist, openPlaylist } from '../music.js';
 import { healthKitAvailable } from '../native/health.js';
 import { syncedAgo } from '../import/healthSync.js';
+import { pendingCheckIn } from '../engine/checkin.js';
+import { lastRun, lastRunLabel, logSameAsLast } from './runs.js';
+import { todayDn as dnOf, dateStr } from '../core/dates.js';
+
+/** A recent planned/usual run day with nothing logged. Not asked when Apple Health sync fills the gaps. */
+function checkIn(app) {
+  const d = app.d;
+  if (app.kv.healthSync?.connected) return null;
+  const at = d.profile.onboardedAt;
+  return pendingCheckIn({ runs: d.runs, plans: d.plans, preferredDays: d.preferredDays, checkins: app.kv.checkins || {}, todayDn: d.todayDn, sinceDn: at ? dnOf(new Date(at)) : -Infinity });
+}
 
 function greeting(min) { return min < 12 * 60 ? 'Good morning' : min < 18 * 60 ? 'Good afternoon' : 'Good evening'; }
 
@@ -26,7 +37,8 @@ function focus(app) {
     return { kind: 'done', eyebrow: 'Today', title: 'Run done. Nicely done.', text: `${r.distanceM != null ? fmtDist(r.distanceM, app.units) + ' · ' : ''}${fmtMinutes(r.durationSec)}${upcoming ? `. Next up: ${relativeDay(upcoming.dn, today)} at ${minutesToHHMM(upcoming.start)}.` : '. Rest and recovery are part of the plan.'}`, run: r };
   }
   if (planToday) return { kind: 'plan', eyebrow: 'Today’s run', title: `${planToday.end - planToday.start} minutes at ${minutesToHHMM(planToday.start)}`, text: planToday.context ? `${planToday.context[0].toUpperCase()}${planToday.context.slice(1)}. Easy pace is perfect.` : 'Easy pace is perfect.', plan: planToday };
-  if (unresolved) {
+  // While the check-in is asking whether that planned run happened, don't also call it missed.
+  if (unresolved && checkIn(app)?.planId !== unresolved.id) {
     const next = findNext(app, today);
     return { kind: 'unresolved', eyebrow: 'No problem', title: `${WEEKDAYS[weekday(unresolved.dn)]}’s run didn’t fit`, text: next ? `Another opportunity: ${relativeDay(next.dn, today)}, ${slotLabel(next)} (${next.context}).` : 'Let’s find another time that suits you.', plan: unresolved, next };
   }
@@ -44,6 +56,7 @@ export const title = () => 'Today';
 export function render(app) {
   const d = app.d, u = app.units, name = d.profile.name || '';
   const f = focus(app);
+  const ci = checkIn(app), last = ci ? lastRun(app) : null;
   const msg = d.messages[0];
   const goalP = d.goal;
   const curWi = weekIndex(d.todayDn), ws = weekStartDn(curWi);
@@ -64,9 +77,13 @@ export function render(app) {
   return `
     <h1 class="large-title">${greeting(d.nowMinutes)}${name ? `, ${esc(name)}` : ''}</h1>
     <p class="subtitle">${sinceText}</p>
-    ${healthKitAvailable() && app.mode !== 'demo' ? (() => { const hs = app.kv.healthSync; return `<div class="data-status"><span class="dot ${hs?.connected ? '' : 'off'}"></span>${hs?.connected ? `Apple Health · synced ${syncedAgo(hs.lastAt)}` : `Apple Health not connected · <button class="link-btn" style="padding:0;min-height:0;font-size:inherit" data-connect-health>Connect</button>`}</div>`; })() : `<div class="data-status"><span class="dot ${lastImport ? '' : 'off'}"></span>${lastImport ? (lastImport.demo ? 'Demo data · fictional' : `Apple Health import · updated ${new Date(lastImport.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`) : 'Manual logging'}${d.analysis.dataStale && lastImport && !lastImport.demo ? ` · <button class="link-btn" style="padding:0;min-height:0;font-size:inherit" data-import>Import newer data</button>` : ''}</div>`}
+    ${healthKitAvailable() && app.mode !== 'demo' && app.kv.healthSync?.connected ? (() => { const hs = app.kv.healthSync; return `<div class="data-status"><span class="dot ${hs?.connected ? '' : 'off'}"></span>${hs?.connected ? `Apple Health · synced ${syncedAgo(hs.lastAt)}` : 'Manual logging'}</div>`; })() : `<div class="data-status"><span class="dot ${lastImport ? '' : 'off'}"></span>${lastImport ? (lastImport.demo ? 'Demo data · fictional' : `Apple Health import · updated ${new Date(lastImport.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`) : 'Manual logging'}${d.analysis.dataStale && lastImport && !lastImport.demo ? ` · <button class="link-btn" style="padding:0;min-height:0;font-size:inherit" data-import>Import newer data</button>` : ''}</div>`}
 
-    <section class="section" style="margin-top:22px" aria-label="Today's focus">
+    ${ci ? `<section class="section checkin" style="margin-top:22px" aria-label="Check-in" data-checkin><div class="panel"><div class="eyebrow">Quick check-in</div><h2 style="margin:4px 0 6px">Did you run ${ci.dn === d.todayDn - 1 ? 'yesterday' : `on ${WEEKDAYS[weekday(ci.dn)]}`}?</h2>
+      <p class="muted small" style="margin:0">${ci.reason === 'plan' ? 'You had a run planned.' : `${WEEKDAYS[weekday(ci.dn)]} is one of your usual running days.`} Nothing’s logged yet — a quick answer keeps your progress accurate.</p>
+      <div class="btn-row" style="margin-top:14px;justify-content:flex-start;flex-wrap:wrap">${last ? `<button class="btn btn-primary btn-sm" data-ci-same>Yes · same as last (${esc(lastRunLabel(last, u))})</button>` : ''}<button class="btn btn-secondary btn-sm" data-ci-log>Yes, log it</button><button class="btn btn-ghost btn-sm" data-ci-no>No, I didn’t</button></div></div></section>` : ''}
+
+    <section class="section" style="margin-top:${ci ? 0 : 22}px" aria-label="Today's focus">
       <div class="focus" data-focus="${f.kind}"><div class="eyebrow">${f.eyebrow}</div><h2>${esc(f.title)}</h2><p class="muted" style="margin:0">${esc(f.text)}</p>
         ${actions ? `<div class="btn-row" style="margin-top:16px;justify-content:flex-start">${actions}</div>` : ''}</div>
       <button class="btn btn-primary btn-block fab-log" data-log>${icon.plus} Log a run</button>
@@ -102,11 +119,20 @@ export function render(app) {
     ${earned.length ? `<section class="section"><div class="section-head"><h2 class="section-title">Recent achievements</h2><button class="link-btn" data-journey>See all</button></div>
       <div class="list">${earned.map((a) => `<button class="list-row" data-ach="${a.id}"><span class="ic" style="background:var(--accent);color:var(--on-accent)">${icon.star}</span><div class="grow"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.desc)} · ${fmtDay(a.dn)}</div></div>${icon.chev.replace('<svg', '<svg class="chev"')}</button>`).join('')}</div></section>` : ''}
 
-    ${!d.runs.length && !lastImport ? `<section class="section"><div class="banner">${icon.heart}<div>Used an iPhone or Apple Watch to run before? <button class="link-btn" style="padding:0;min-height:0" data-import>Import your Apple Health history</button> to see your Then vs Now.</div></div></section>` : ''}
   `;
 }
+/** Keep only recent answers; older days are never asked about again. */
+function pruneCheckins(c, todayDn) { return Object.fromEntries(Object.entries(c).filter(([dn]) => Number(dn) >= todayDn - 30)); }
+
 export function mount(root, app) {
   const f = focus(app);
+  const ci = checkIn(app);
+  if (ci) {
+    const answer = (v) => app.setKV('checkins', pruneCheckins({ ...(app.kv.checkins || {}), [ci.dn]: v }, app.d.todayDn));
+    root.querySelector('[data-ci-same]')?.addEventListener('click', async () => { try { await logSameAsLast(app, dateStr(ci.dn)); } catch (e) { app.toast(e.message); } });
+    root.querySelector('[data-ci-log]').onclick = () => openLogRun(app, { date: dateStr(ci.dn), planId: ci.planId || null });
+    root.querySelector('[data-ci-no]').onclick = () => answer('no');
+  }
   root.querySelector('[data-log]').onclick = () => openLogRun(app, { planId: f.plan?.dn === app.d.todayDn ? f.plan.id : null });
   root.querySelector('[data-planner]').onclick = () => app.push('planner');
   root.querySelectorAll('[data-import]').forEach((b) => b.onclick = () => app.push('import'));

@@ -151,7 +151,18 @@ const ImportPage = {
       </div>`;
   },
   mount(root, app) {
-    if (healthKitAvailable()) { if (app.mode !== 'demo') mountHealthConnect(root.querySelector('[data-health]'), app); return; }
+    if (healthKitAvailable()) {
+      if (app.mode === 'demo') return;
+      const el = root.querySelector('[data-health]');
+      mountHealthConnect(el, app, { onDone: (rec) => {
+        if (!rec?.last?.added || root.querySelector('[data-review]')) return;
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-primary btn-block'; btn.style.marginTop = '14px'; btn.dataset.review = ''; btn.textContent = 'Review your comeback';
+        btn.onclick = () => { app.stack = []; app.push('comeback'); };
+        el.after(btn);
+      } });
+      return;
+    }
     mountImporter(root.querySelector('[data-importer]'), app, {
       onDone: () => {
         const btn = document.createElement('button');

@@ -45,7 +45,7 @@ export function parseBackup(text) {
   if (data?.app !== 'runback' || !Array.isArray(data.workouts) || typeof data.kv !== 'object') throw new Error('That file isn’t a Runback backup.');
   const workouts = []; let rejected = 0;
   for (const w of data.workouts) { const r = normaliseWorkout(w); r.ok ? workouts.push(r.workout) : rejected++; }
-  const allowed = ['profile', 'settings', 'journeys', 'plans', 'availability', 'playlists', 'imports', 'pausedWeeks', 'dismissed'];
+  const allowed = ['profile', 'settings', 'journeys', 'plans', 'availability', 'playlists', 'imports', 'pausedWeeks', 'dismissed', 'checkins'];
   const kv = Object.fromEntries(Object.entries(data.kv).filter(([k]) => allowed.includes(k)));
   return { workouts, kv, rejected };
 }

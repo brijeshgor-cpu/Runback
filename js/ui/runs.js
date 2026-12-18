@@ -31,11 +31,40 @@ function localToUtc(dateS, minutes) {
   return { ms: dt.getTime(), tz: -dt.getTimezoneOffset() };
 }
 
-export function openLogRun(app, { workout = null, planId = null, reflectOnly = false } = {}) {
+/** The most recent run with a duration, used for one-tap "Same as last run". */
+export function lastRun(app) {
+  const rs = app.d.runs;
+  for (let i = rs.length - 1; i >= 0; i--) if (rs[i].durationSec > 0) return rs[i];
+  return null;
+}
+export function lastRunLabel(r, u) {
+  return `${fmtMinutesShort(r.durationSec)}${r.distanceM != null ? ` · ${fmtDist(r.distanceM, u, 1)}` : ''}${r.indoor ? ' · treadmill' : ''}`;
+}
+const fmtMinutesShort = (s) => (s % 60 ? fmtDuration(s) : `${Math.round(s / 60)} min`);
+
+/** Logs a copy of the last run (duration, distance, indoor) on `ds`. Reflection and route are not copied. */
+export async function logSameAsLast(app, ds, minutes = null) {
+  const last = lastRun(app);
+  if (!last) throw new Error('There’s no previous run to repeat yet.');
+  const d = app.d;
+  if (!isValidDateStr(ds) || dayNum(ds) > d.todayDn) throw new Error('Please choose a date that isn’t in the future.');
+  const tm = minutes ?? last.localMinutes ?? 12 * 60;
+  const { ms, tz } = localToUtc(ds, tm);
+  const dn = dayNum(ds);
+  const linked = d.plans.find((p) => p.dn === dn && (p.status === 'planned' || p.status === 'unresolved'))?.id || null;
+  if (linked) await app.setKV('plans', (app.kv.plans || []).map((p) => (p.id === linked ? { ...p, status: 'done' } : p)), { render: false });
+  const w = await app.saveWorkout({ id: uid('m-'), source: 'manual', sourceName: 'Logged in Runback', startMs: ms, tzOffsetMin: tz, localDate: ds, localMinutes: tm,
+    durationSec: last.durationSec, durationKind: 'manual', distanceM: last.distanceM ?? null, indoor: last.indoor === true, reflection: null, plannedId: linked });
+  app.toast(`Logged ${dn === d.todayDn ? 'today' : fmtDay(dn)}: ${lastRunLabel(w, app.units)}`);
+  return w;
+}
+
+export function openLogRun(app, { workout = null, planId = null, reflectOnly = false, date: dateIn = null } = {}) {
   const d = app.d, u = app.units;
   const isImported = !!workout && (reflectOnly || workout.source !== 'manual');
   const now = new Date();
-  const date = workout ? workout.localDate : dateStr(d.todayDn);
+  const date = workout ? workout.localDate : dateIn || dateStr(d.todayDn);
+  const last = !workout ? lastRun(app) : null;
   const plan = planId ? d.plans.find((p) => p.id === planId) : null;
   const time = workout?.localMinutes != null ? minutesToHHMM(workout.localMinutes) : plan ? minutesToHHMM(plan.start) : minutesToHHMM(Math.max(0, Math.round((now.getHours() * 60 + now.getMinutes() - 30) / 5) * 5));
   const refl = { ...(workout?.reflection || {}) };
@@ -43,16 +72,29 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
     title: workout ? (isImported ? 'Reflection' : 'Edit run') : 'Log a run',
     body: `<form data-form novalidate>
       ${isImported ? (workout.source !== 'manual' ? `<p class="muted small">This run was imported, so its measurements can’t be edited. You can add how it felt.</p>` : '') : `
+      ${last ? `<button type="button" class="list-row quick-repeat" data-same style="margin-bottom:14px"><span class="ic">${icon.run}</span><div class="grow"><div class="t">Same as last run</div><div class="s">${esc(lastRunLabel(last, u))} · saves straight away</div></div></button>` : ''}
       <div class="input-row"><div class="field"><label for="ld">Date</label><input class="input" type="date" id="ld" value="${date}" max="${dateStr(d.todayDn)}" required></div>
       <div class="field"><label for="lt">Start time</label><input class="input" type="time" id="lt" value="${time}"></div></div>
       <div class="input-row"><div class="field"><label for="ldu">Duration</label><input class="input" id="ldu" inputmode="numeric" placeholder="mm:ss" value="${workout ? fmtDuration(workout.durationSec) : ''}" autofocus aria-describedby="ldu-h"><div class="xsmall faint" id="ldu-h" style="margin-top:4px">e.g. 28:30 or 1:05:00</div></div>
       <div class="field"><label for="ldi">Distance <span class="faint">(optional)</span></label><div class="input-suffix"><input class="input" id="ldi" type="number" step="0.01" min="0" inputmode="decimal" value="${workout?.distanceM != null ? fmtDistNum(workout.distanceM, u, 2) : ''}"><span>${distLabel(u)}</span></div></div></div>
+      <div class="chips" style="margin:-4px 0 14px" role="group" aria-label="Quick durations">${[20, 30, 45].map((m) => `<button type="button" class="chip" data-mins="${m}">${m} min</button>`).join('')}</div>
       <div class="field"><div class="label">Where</div><div class="seg" role="group" aria-label="Where"><button type="button" data-in="0" aria-pressed="${workout?.indoor !== true}">Outdoors</button><button type="button" data-in="1" aria-pressed="${workout?.indoor === true}">Treadmill</button></div></div>`}
       <details ${workout || isImported ? 'open' : ''} style="margin:8px 0 18px"><summary class="link-btn" style="list-style:none">How did it go? <span class="faint">(optional, a few seconds)</span></summary><div style="padding-top:8px">${reflectionFields(refl)}</div></details>
       <div data-err class="small" role="alert" style="color:#ff8a80;margin-bottom:10px"></div>
       <button class="btn btn-primary btn-block" type="submit">${workout ? 'Save' : 'Save run'}</button></form>`,
     onMount: (s, close) => {
       bindScales(s, refl);
+      s.querySelectorAll('[data-mins]').forEach((b) => b.onclick = () => {
+        s.querySelector('#ldu').value = `${b.dataset.mins}:00`;
+        s.querySelectorAll('[data-mins]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      });
+      s.querySelector('[data-same]')?.addEventListener('click', async () => {
+        const ds = s.querySelector('#ld').value;
+        if (!isValidDateStr(ds) || dayNum(ds) > d.todayDn) { s.querySelector('[data-err]').textContent = 'Please choose a date that isn’t in the future.'; return; }
+        const t = hhmmToMinutes(s.querySelector('#lt').value);
+        close();
+        try { await logSameAsLast(app, ds, t); } catch (ex) { app.toast(ex.message); }
+      });
       let indoor = workout?.indoor === true;
       s.querySelectorAll('[data-in]').forEach((b) => b.onclick = () => { indoor = b.dataset.in === '1'; s.querySelectorAll('[data-in]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
       s.querySelector('[data-form]').onsubmit = async (e) => {

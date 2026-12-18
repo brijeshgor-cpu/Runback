@@ -17,26 +17,15 @@ const SHOTS = process.env.SHOTS || null;
   const step = (s) => console.log('✓', s);
   await p.goto(BASE);
 
-  // --- Onboarding with Apple Health import ---
+  // --- Onboarding is manual-first: no Health step ---
   await p.click('text=Get started');
   await p.fill('[data-name]', 'Sam');
   await p.click('[data-next]');
-  await p.click('[data-mode="import"]');
-  await p.waitForSelector('[data-importer] input[type=file]', { state: 'attached' });
-  await p.setInputFiles('[data-importer] input[type=file]', path.join(FX, 'export.zip'));
-  await p.waitForSelector('[data-import-summary]', { timeout: 30000 });
-  const added = Number(await p.textContent('[data-added]'));
-  assert.equal(added, 214, 'imported runs (215 minus one cross-app duplicate)');
-  await shot('e2e-import-summary');
-  step(`import summary: ${added} runs`);
-  await p.click('[data-next]');
-  await p.waitForSelector('#ob-start');
-  const story = await p.textContent('.ob-body');
-  assert.match(story, /already started again/);
-  assert.equal(await p.inputValue('#ob-start'), '2026-10-12');
-  await shot('e2e-detected');
-  step('comeback detected at 2026-10-12');
-  await p.click('[data-next]'); // detected -> barriers
+  assert.equal(await p.$('[data-mode]'), null, 'no Apple Health choice during onboarding');
+  await p.click('[data-lr="6to12m"]');
+  await p.click('[data-fq="3"]');
+  await p.click('[data-ds="5to10"]');
+  await p.click('[data-sa="no"]');
   await p.click('[data-br="time"]'); await p.click('[data-br="work"]');
   await p.click('[data-next]');
   await p.click('[data-day="1"]'); await p.click('[data-day="3"]'); await p.click('[data-day="5"]');
@@ -45,7 +34,27 @@ const SHOTS = process.env.SHOTS || null;
   await p.click('[data-goal="fiveK"]'); await p.click('[data-next]');
   await p.click('[data-finish]');
   await p.waitForSelector('[data-total-runs]');
-  step('onboarding finished');
+  assert.match(await p.textContent('.data-status'), /Manual logging/);
+  step('onboarding finished without an import step');
+
+  // --- Apple Health import from Settings ---
+  await p.click('.topbar [data-open-settings]');
+  await p.click('[data-p="import"]');
+  await p.setInputFiles('[data-importer] input[type=file]', path.join(FX, 'export.zip'));
+  await p.waitForSelector('[data-import-summary]', { timeout: 30000 });
+  const added = Number(await p.textContent('[data-added]'));
+  assert.equal(added, 214, 'imported runs (215 minus one cross-app duplicate)');
+  await shot('e2e-import-summary');
+  step(`import from Settings: ${added} runs`);
+  await p.click('text=Review your comeback');
+  await p.click('[data-use-suggested]');
+  await p.click('[data-save]');
+  await p.waitForFunction(() => window.runback.d.comebackStartDn === window.runback.d.analysis.suggestedStartDn);
+  const startStr = await p.evaluate(() => new Date(window.runback.d.comebackStartDn * 86400000).toISOString().slice(0, 10));
+  assert.equal(startStr, '2026-10-12');
+  step('detected comeback start adopted: 2026-10-12');
+  await p.click('[data-tab="today"]');
+  await p.waitForSelector('[data-total-runs]');
 
   // --- Consistency: Today numbers equal records ---
   const check = await p.evaluate(() => {
@@ -135,7 +144,6 @@ const SHOTS = process.env.SHOTS || null;
   await p.waitForSelector('.welcome');
   await p.click('text=Get started');
   await p.fill('[data-name]', 'Jo'); await p.click('[data-next]');
-  await p.click('[data-mode="manual"]');
   await p.click('[data-lr="1to2y"]'); await p.waitForTimeout(250);
   await p.click('[data-fq="3"]'); await p.waitForTimeout(250);
   await p.click('[data-ds="5to10"]'); await p.waitForTimeout(250);

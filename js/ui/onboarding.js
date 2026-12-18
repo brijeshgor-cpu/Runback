@@ -1,9 +1,6 @@
-// Short onboarding. Imported history answers the "how did you used to run" questions for the user.
+// Short onboarding. Manual logging by default; Apple Health import/sync is offered later, in Settings.
 import { brand, icon, esc, uid } from './dom.js';
-import { mountImporter, mountHealthConnect, HOW_TO_EXPORT, PRIVACY_NOTE, HEALTH_PRIVACY_NOTE } from './importView.js';
-import { healthKitAvailable } from '../native/health.js';
-import { WEEKDAYS_SHORT, fmtDay, durationWords, dateStr, dayNum, isValidDateStr } from '../core/dates.js';
-import { fmtDist, fmtPace } from '../core/units.js';
+import { WEEKDAYS_SHORT, dateStr, dayNum, isValidDateStr } from '../core/dates.js';
 import { DEFAULT_AVAILABILITY } from '../engine/planner.js';
 import { GOAL_TYPES } from '../engine/goals.js';
 import { buildDemo } from '../demo/demoData.js';
@@ -14,13 +11,13 @@ const FREQ = { '1': 'About once a week', '2': 'Twice a week', '3': 'Three times 
 const DIST = { lt3: 'Under 3 km', '3to5': '3–5 km', '5to10': '5–10 km', '10plus': '10 km or more' };
 
 let ob = null;
-const fresh = () => ({ step: 'welcome', name: '', dataMode: null, imported: null, lastRegular: null, prevFrequency: null, prevDistance: null, startedAgain: null, startDate: null,
+const fresh = () => ({ step: 'welcome', name: '', dataMode: 'manual', imported: null, lastRegular: null, prevFrequency: null, prevDistance: null, startedAgain: null, startDate: null,
   barriers: [], preferredDays: [], weeklyGoal: 2, sessionMinutes: 30, goalType: 'consistency', goalWeeks: 8, customTarget: 20, customMetric: 'runs', customTitle: '', units: 'km', history: [] });
 
 function flow() {
-  const s = ['welcome', 'name', 'data'];
-  if (ob.dataMode === 'import') s.push('import', 'detected');
-  else s.push('lastRegular', 'frequency', 'distance', 'restarted');
+  // Manual logging by default. Apple Health import/sync is offered in Settings, not during setup.
+  const s = ['welcome', 'name'];
+  s.push('lastRegular', 'frequency', 'distance', 'restarted');
   s.push('barriers', 'days', 'time', 'goal', 'ready');
   return s;
 }
@@ -89,48 +86,6 @@ const STEPS = {
     valid: () => ob.name.trim().length > 0,
     mount: (root, app, ctx) => { const i = root.querySelector('[data-name]'); i.focus(); i.addEventListener('input', () => { ob.name = i.value; ctx.refreshNext(); }); i.addEventListener('keydown', (e) => e.key === 'Enter' && ctx.next()); },
   },
-  data: {
-    render: () => { const hk = healthKitAvailable(); return `<h1>Bring your running history?</h1><p class="lead">If you used an iPhone or Apple Watch to record runs, Runback can read ${hk ? 'them from Apple Health' : 'your Apple Health export'} to understand your past running — and skip several questions.</p>
-      <div class="choice-list"><button class="choice" data-mode="import" aria-pressed="${ob.dataMode === 'import'}"><span class="ic">${icon.heart}</span><div class="grow"><div>${hk ? 'Connect Apple Health' : 'Import Apple Health data'}</div><div class="s">${hk ? 'New runs appear automatically. Stays on this iPhone.' : 'Processed on this device. Nothing is uploaded.'}</div></div></button>
-      <button class="choice" data-mode="manual" aria-pressed="${ob.dataMode === 'manual'}"><span class="ic">${icon.edit}</span><div class="grow"><div>Continue without ${hk ? 'connecting' : 'importing'}</div><div class="s">Answer a few quick questions and log runs yourself. You can ${hk ? 'connect' : 'import'} later.</div></div></button></div>`; },
-    valid: () => !!ob.dataMode,
-    mount: (root, app, ctx) => root.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => { ob.dataMode = b.dataset.mode; ctx.rerender(); setTimeout(() => root.querySelector('[data-next]')?.click(), 150); })),
-  },
-  import: {
-    render: () => (healthKitAvailable()
-      ? `<h1>Connect Apple Health</h1>${HEALTH_PRIVACY_NOTE}<div style="margin-top:18px" data-health></div>`
-      : `<h1>Import Apple Health</h1>${PRIVACY_NOTE}<details style="margin:18px 0"><summary class="link-btn" style="list-style:none">How do I export from my iPhone?</summary>${HOW_TO_EXPORT}</details><div data-importer></div>`),
-    valid: () => !!ob.imported,
-    foot: () => `<button class="btn btn-primary btn-block" data-next ${ob.imported ? '' : 'disabled'}>Continue</button><button class="btn btn-ghost btn-block" data-skip>Continue without ${healthKitAvailable() ? 'connecting' : 'importing'}</button>`,
-    mount: (root, app, ctx) => {
-      const onDone = (rec) => { ob.imported = rec; ctx.refreshNext(); };
-      if (healthKitAvailable()) mountHealthConnect(root.querySelector('[data-health]'), app, { onDone });
-      else mountImporter(root.querySelector('[data-importer]'), app, { onDone });
-      root.querySelector('[data-skip]').onclick = () => { ob.dataMode = 'manual'; ob.step = 'lastRegular'; ctx.rerender(); };
-    },
-  },
-  detected: {
-    render: (app) => {
-      const d = app.d, a = d.analysis, u = ob.units;
-      if (!d.runs.length) return `<h1>No runs found</h1><p class="lead">That export didn’t contain any running workouts. No problem — we’ll start fresh, and you can log runs as you go.</p>`;
-      const reg = a.lastRegular;
-      const start = ob.startDate ?? a.suggestedStartDn ?? d.todayDn;
-      const story = {
-        'on-break': `Your last recorded run was ${durationWords(a.daysSinceLast)} ago. Your comeback starts with your next run.`,
-        returning: `It looks like you’ve already started again — welcome back. Your first run back appears to be ${fmtDay(a.firstRunBackDn)}, after ${durationWords(a.breakLengthDays)} without recorded runs.`,
-        continuous: 'You’ve been running fairly steadily, with no long gap we can see. You can still set a starting point for a fresh comeback.',
-        'limited-history': `Your recorded running starts on ${fmtDay(a.firstRunBackDn)}, so we can’t see what came before. We’ll treat that as the start of your comeback unless you choose otherwise.`,
-      }[a.state] || '';
-      return `<h1>Here’s what we found</h1><p class="lead">${d.runs.length} runs between ${fmtDay(d.runs[0].dn)} and ${fmtDay(d.runs[d.runs.length - 1].dn)}.</p>
-        ${reg ? `<div class="panel"><div class="section-title" style="margin-bottom:10px">${reg.consistent ? 'Your last regular running' : 'Your most recent running before the gap'}</div>
-          <div style="font-weight:600">${fmtDay(reg.startDn, { month: 'short', year: 'numeric' })} – ${fmtDay(reg.endDn, { month: 'short', year: 'numeric' })}</div>
-          <div class="stats" style="margin-top:12px"><div class="stat"><div class="v">${reg.perWeek.toFixed(1)}</div><div class="l">runs a week</div></div><div class="stat"><div class="v">${reg.medianDistM ? fmtDist(reg.medianDistM, u).replace(/ (km|mi)/, '<small>$1</small>') : '—'}</div><div class="l">typical run</div></div><div class="stat"><div class="v" style="font-size:22px;padding-top:6px">${reg.medianPace ? fmtPace(reg.medianPace, u) : '—'}</div><div class="l">typical pace</div></div></div></div>` : ''}
-        <p style="margin-top:18px">${story}</p>
-        <p class="small faint">Gaps only mean no runs were recorded — not necessarily that you stopped. Adjust anything that doesn’t look right.</p>
-        <div class="field" style="margin-top:18px"><label for="ob-start">Comeback start date</label><input class="input" type="date" id="ob-start" value="${dateStr(start)}" max="${dateStr(d.todayDn)}"></div>`;
-    },
-    save: (root) => { const v = root.querySelector('#ob-start')?.value; if (v && isValidDateStr(v)) ob.startDate = dayNum(v); },
-  },
   lastRegular: {
     render: () => `<h1>When did you last run regularly?</h1><p class="lead">Roughly is fine.</p>${choices(LAST_REGULAR, ob.lastRegular, 'lr')}`,
     valid: () => !!ob.lastRegular, mount: (root, app, ctx) => bindSingle(root, 'lr', 'lastRegular', ctx),
@@ -196,7 +151,7 @@ const STEPS = {
 
 async function finish(app) {
   const d = app.d;
-  const startDn = ob.startDate ?? (ob.dataMode === 'import' ? d.analysis.suggestedStartDn : null) ?? d.todayDn;
+  const startDn = ob.startDate ?? d.todayDn;
   const goal = ob.goalType === 'consistency' ? { type: 'consistency', perWeek: ob.weeklyGoal, weeks: ob.goalWeeks }
     : ob.goalType === 'custom' ? { type: 'custom', metric: ob.customMetric, target: ob.customTarget, title: ob.customTitle || null }
     : { type: ob.goalType };
