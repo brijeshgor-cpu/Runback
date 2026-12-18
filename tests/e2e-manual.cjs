@@ -108,6 +108,22 @@ const SHOTS = process.env.SHOTS;
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   step('zero duration refused');
 
+  // km / miles in the log sheet: converts what's typed, saves correctly, and becomes the preference
+  await p.click('[data-log]'); await p.waitForTimeout(300);
+  await p.fill('#ldi', '5');
+  await p.click('[data-unit="mi"]');
+  assert.equal(await p.inputValue('#ldi'), '3.11');
+  assert.equal(await p.textContent('[data-unit-suffix]'), 'mi');
+  await p.fill('#ldi', '3');
+  await p.click('button[type=submit]');
+  await p.waitForFunction(() => window.runback.state.workouts.some((w) => Math.abs(w.distanceM - 4828.032) < 0.01));
+  assert.equal(await p.evaluate(() => window.runback.units), 'mi');
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.click('[data-log]'); await p.waitForTimeout(300);
+  assert.equal(await p.getAttribute('[data-unit="mi"]', 'aria-pressed'), 'true');
+  await p.click('[data-unit="km"]'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  step('km / miles switch: converts, saves 3 mi correctly, remembered app-wide');
+
   // Apple Health import is still available, in Settings
   await p.click('.topbar [data-open-settings]');
   await p.click('[data-p="import"]');

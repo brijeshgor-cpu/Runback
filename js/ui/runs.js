@@ -4,7 +4,7 @@ import { openSheet, confirmSheet } from './sheets.js';
 import { routeSvg } from './charts.js';
 import { wheelHtml, mountWheel, range } from './wheel.js';
 import { dateStr, dayNum, isValidDateStr, fmtDay, fmtWeekdayDate, minutesToHHMM, hhmmToMinutes, WEEKDAYS_SHORT, weekday, fmtMonthYear, DAY_MS } from '../core/dates.js';
-import { fmtDist, fmtDistNum, fmtPace, fmtDuration, fromDisplayDist, distLabel } from '../core/units.js';
+import { fmtDist, fmtDistNum, fmtPace, fmtDuration, fromDisplayDist, toDisplayDist, distLabel } from '../core/units.js';
 
 // Reflection scales are stored 1–5. Single words keep each scale on one line at phone width; the full
 // wording is the accessible name.
@@ -93,7 +93,8 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
         { key: 's', values: range(0, 59), unit: 'sec', label: 'Seconds', selected: dp.s, fmt: (n) => String(n).padStart(2, '0') },
       ], { label: 'Duration' })}</div>
       <div class="chips" style="margin:-2px 0 14px" role="group" aria-label="Quick durations">${[20, 30, 45].map((m) => `<button type="button" class="chip" data-mins="${m}">${m} min</button>`).join('')}</div>
-      <div class="input-row"><div class="field"><label for="ldi">Distance <span class="faint">(optional)</span></label><div class="input-suffix"><input class="input" id="ldi" type="number" step="0.01" min="0" inputmode="decimal" value="${workout?.distanceM != null ? fmtDistNum(workout.distanceM, u, 2) : ''}"><span>${distLabel(u)}</span></div></div><div></div></div>
+      <div class="input-row"><div class="field"><label for="ldi">Distance <span class="faint">(optional)</span></label><div class="input-suffix"><input class="input" id="ldi" type="number" step="0.01" min="0" inputmode="decimal" value="${workout?.distanceM != null ? fmtDistNum(workout.distanceM, u, 2) : ''}"><span data-unit-suffix>${distLabel(u)}</span></div></div>
+        <div class="field"><div class="label">Units</div><div class="seg" role="group" aria-label="Distance units"><button type="button" data-unit="km" aria-pressed="${u === 'km'}">km</button><button type="button" data-unit="mi" aria-pressed="${u === 'mi'}">miles</button></div></div></div>
       <div class="field"><div class="label">Where</div><div class="seg" role="group" aria-label="Where"><button type="button" data-in="0" aria-pressed="${workout?.indoor !== true}">Outdoors</button><button type="button" data-in="1" aria-pressed="${workout?.indoor === true}">Treadmill</button></div></div>`}
       <details ${workout || isImported ? 'open' : ''} style="margin:8px 0 18px"><summary class="link-btn" style="list-style:none">How did it go? <span class="faint">(optional, a few seconds)</span></summary><div style="padding-top:8px">${reflectionFields(refl)}</div></details>
       <div data-err class="small" role="alert" style="color:#ff8a80;margin-bottom:10px"></div>
@@ -113,6 +114,18 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
         close();
         try { await logSameAsLast(app, ds, t); } catch (ex) { app.toast(ex.message); }
       });
+      // km / miles: converts anything already typed and becomes the app-wide preference.
+      let unit = u;
+      s.querySelectorAll('[data-unit]').forEach((b) => b.onclick = async () => {
+        const next = b.dataset.unit;
+        if (next === unit) return;
+        const inp = s.querySelector('#ldi'), v = Number(inp.value);
+        if (inp.value.trim() && v > 0) inp.value = String(Math.round(toDisplayDist(fromDisplayDist(v, unit), next) * 100) / 100);
+        unit = next;
+        s.querySelectorAll('[data-unit]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+        s.querySelector('[data-unit-suffix]').textContent = distLabel(unit);
+        await app.updateProfile({ units: unit }, { render: false });
+      });
       let indoor = workout?.indoor === true;
       s.querySelectorAll('[data-in]').forEach((b) => b.onclick = () => { indoor = b.dataset.in === '1'; s.querySelectorAll('[data-in]').forEach((x) => x.setAttribute('aria-pressed', x === b)); });
       s.querySelector('[data-form]').onsubmit = async (e) => {
@@ -130,7 +143,7 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
           if (dur > 12 * 3600) return err('That duration looks too long.');
           const distIn = s.querySelector('#ldi').value.trim();
           let distanceM = null;
-          if (distIn) { const v = Number(distIn); if (!(v > 0)) return err('Distance should be a positive number.'); distanceM = fromDisplayDist(v, u); const pace = dur / (distanceM / 1000); if (pace < 150 || pace > 1500) return err('That distance and time don’t look right together. Please check them.'); }
+          if (distIn) { const v = Number(distIn); if (!(v > 0)) return err('Distance should be a positive number.'); distanceM = fromDisplayDist(v, unit); const pace = dur / (distanceM / 1000); if (pace < 150 || pace > 1500) return err('That distance and time don’t look right together. Please check them.'); }
           const { ms, tz } = localToUtc(ds, tm);
           const dn = dayNum(ds);
           const linked = workout?.plannedId || planId || d.plans.find((p) => p.dn === dn && (p.status === 'planned' || p.status === 'unresolved'))?.id || null;
