@@ -6,15 +6,17 @@ import { wheelHtml, mountWheel, range } from './wheel.js';
 import { dateStr, dayNum, isValidDateStr, fmtDay, fmtWeekdayDate, minutesToHHMM, hhmmToMinutes, WEEKDAYS_SHORT, weekday, fmtMonthYear, DAY_MS } from '../core/dates.js';
 import { fmtDist, fmtDistNum, fmtPace, fmtDuration, fromDisplayDist, distLabel } from '../core/units.js';
 
+// Reflection scales are stored 1–5. Short words fit a phone-width segmented control; the full
+// wording is the accessible name.
 const SCALES = {
-  before: { q: 'Before: how were you feeling?', lo: 'Low', hi: 'Great' },
-  after: { q: 'After: how do you feel?', lo: 'Low', hi: 'Great' },
-  enjoyment: { q: 'Enjoyment', lo: 'Not much', hi: 'Loved it' },
-  effort: { q: 'Effort', lo: 'Very easy', hi: 'Very hard' },
+  before: { q: 'Before', words: ['Low', 'Meh', 'OK', 'Good', 'Great'], full: ['Low', 'Not great', 'OK', 'Good', 'Great'] },
+  after: { q: 'After', words: ['Low', 'Meh', 'OK', 'Good', 'Great'], full: ['Low', 'Not great', 'OK', 'Good', 'Great'] },
+  enjoyment: { q: 'Enjoyment', words: ['Not much', 'A bit', 'OK', 'Liked it', 'Loved it'], full: ['Not much', 'A little', 'It was OK', 'Liked it', 'Loved it'] },
+  effort: { q: 'Effort', words: ['Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'], full: ['Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'] },
 };
 function scaleHtml(key, val) {
   const s = SCALES[key];
-  return `<div class="field" data-scale="${key}"><div class="label">${s.q}</div><div class="scale">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="chip" data-v="${n}" aria-pressed="${val === n}" aria-label="${s.q} ${n} of 5">${n}</button>`).join('')}</div><div style="display:flex;justify-content:space-between" class="xsmall faint"><span>${s.lo}</span><span>${s.hi}</span></div></div>`;
+  return `<div class="rscale" data-scale="${key}" role="group" aria-label="${s.q}"><div class="rscale-q">${s.q}</div><div class="rscale-seg">${s.words.map((w, i) => `<button type="button" data-v="${i + 1}" aria-pressed="${val === i + 1}" aria-label="${s.q}: ${s.full[i]} (${i + 1} of 5)">${w}</button>`).join('')}</div></div>`;
 }
 function bindScales(root, refl) {
   root.querySelectorAll('[data-scale]').forEach((f) => f.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => {
@@ -23,7 +25,8 @@ function bindScales(root, refl) {
     f.querySelectorAll('[data-v]').forEach((x) => x.setAttribute('aria-pressed', Number(x.dataset.v) === refl[k]));
   }));
 }
-const reflectionFields = (r = {}) => `${scaleHtml('before', r.before)}${scaleHtml('after', r.after)}${scaleHtml('enjoyment', r.enjoyment)}${scaleHtml('effort', r.effort)}<div class="field"><label for="rn">Notes</label><textarea class="input" id="rn" maxlength="2000" placeholder="Anything worth remembering?">${esc(r.notes || '')}</textarea></div>`;
+const reflectionFields = (r = {}) => `<div class="reflect"><div class="rscale-head">How you felt</div>${scaleHtml('before', r.before)}${scaleHtml('after', r.after)}<div class="rscale-head" style="margin-top:6px">The run</div>${scaleHtml('enjoyment', r.enjoyment)}${scaleHtml('effort', r.effort)}
+  <textarea class="input" id="rn" maxlength="2000" rows="2" placeholder="Notes — anything worth remembering?" aria-label="Notes" style="min-height:64px;margin-top:8px">${esc(r.notes || '')}</textarea></div>`;
 
 /** Local wall-clock date + time -> UTC ms using this device's offset on that date. */
 function localToUtc(dateS, minutes) {
