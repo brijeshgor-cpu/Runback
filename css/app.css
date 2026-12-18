@@ -345,3 +345,4 @@ input[type=date].input::-webkit-date-and-time-value, input[type=time].input::-we
 .rscale-seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .rscale-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 360px) { .rscale { grid-template-columns: 1fr; gap: 6px; } }
+.rscale-seg button { white-space: nowrap; overflow: hidden; text-overflow: clip; }

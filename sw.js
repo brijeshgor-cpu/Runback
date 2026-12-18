@@ -1,5 +1,5 @@
 // Offline support: cache the app shell. Data lives in IndexedDB and is never sent anywhere.
-const CACHE = 'runback-v6';
+const CACHE = 'runback-v7';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   './js/app.js', './js/music.js',

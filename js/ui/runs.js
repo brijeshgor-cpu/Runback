@@ -6,13 +6,13 @@ import { wheelHtml, mountWheel, range } from './wheel.js';
 import { dateStr, dayNum, isValidDateStr, fmtDay, fmtWeekdayDate, minutesToHHMM, hhmmToMinutes, WEEKDAYS_SHORT, weekday, fmtMonthYear, DAY_MS } from '../core/dates.js';
 import { fmtDist, fmtDistNum, fmtPace, fmtDuration, fromDisplayDist, distLabel } from '../core/units.js';
 
-// Reflection scales are stored 1–5. Short words fit a phone-width segmented control; the full
+// Reflection scales are stored 1–5. Single words keep each scale on one line at phone width; the full
 // wording is the accessible name.
 const SCALES = {
   before: { q: 'Before', words: ['Low', 'Meh', 'OK', 'Good', 'Great'], full: ['Low', 'Not great', 'OK', 'Good', 'Great'] },
   after: { q: 'After', words: ['Low', 'Meh', 'OK', 'Good', 'Great'], full: ['Low', 'Not great', 'OK', 'Good', 'Great'] },
-  enjoyment: { q: 'Enjoyment', words: ['Not much', 'A bit', 'OK', 'Liked it', 'Loved it'], full: ['Not much', 'A little', 'It was OK', 'Liked it', 'Loved it'] },
-  effort: { q: 'Effort', words: ['Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'], full: ['Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'] },
+  enjoyment: { q: 'Enjoyment', words: ['Dull', 'Meh', 'OK', 'Fun', 'Loved'], full: ['Not much', 'A little', 'It was OK', 'Liked it', 'Loved it'] },
+  effort: { q: 'Effort', words: ['Breezy', 'Easy', 'Steady', 'Hard', 'Tough'], full: ['Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'] },
 };
 function scaleHtml(key, val) {
   const s = SCALES[key];
