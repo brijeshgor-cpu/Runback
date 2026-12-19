@@ -52,11 +52,19 @@ export function confirmSheet({ title, message, confirm = 'Confirm', danger = fal
   });
 }
 let toastTimer;
-export function toast(msg) {
+/** Short status message. With { action, onAction } it shows a button (e.g. Undo) and stays up longer. */
+export function toast(msg, { action = null, onAction = null } = {}) {
   let t = document.querySelector('.toast');
   if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.append(t); }
   t.textContent = msg;
+  t.classList.toggle('has-action', !!action);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-action'; b.textContent = action;
+    b.onclick = () => { clearTimeout(toastTimer); t.classList.remove('show'); onAction?.(); };
+    t.append(b);
+  }
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => t.classList.remove('show'), action ? 6000 : 2600);
 }

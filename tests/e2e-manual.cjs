@@ -124,6 +124,35 @@ const SHOTS = process.env.SHOTS;
   await p.click('[data-unit="km"]'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   step('km / miles switch: converts, saves 3 mi correctly, remembered app-wide');
 
+  // Fixing mistakes: Undo straight after saving, and Edit / Delete on Today's "Run done" card
+  const n0 = await count();
+  await p.click('[data-log]'); await p.waitForTimeout(400);
+  await p.click('button[type=submit]');
+  await p.waitForFunction((n) => window.runback.state.workouts.length === n + 1, n0);
+  await p.waitForSelector('.toast.show .toast-action');
+  await p.click('.toast-action');
+  await p.waitForFunction((n) => window.runback.state.workouts.length === n, n0);
+  step('Undo on "Run saved" removes the run');
+  await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
+  await p.waitForSelector('[data-focus="done"] [data-run-edit]');
+  await p.click('[data-run-edit]');
+  await p.waitForSelector('.sheet [data-wheel="dur"]');
+  assert.match(await p.textContent('.sheet'), /Edit run/);
+  await p.evaluate(() => document.querySelector('[data-wheel="dur"]').wheel.set({ h: 0, m: 22, s: 0 }, false));
+  await p.click('button[type=submit]');
+  await p.waitForFunction(() => window.runback.state.workouts.some((w) => w.durationSec === 1320));
+  assert.equal(await count(), n0, 'editing does not add a run');
+  step('Edit from Today changes the run in place');
+  await p.waitForTimeout(500);
+
+  const todays = await p.evaluate(() => window.runback.d.runs.filter((r) => r.dn === window.runback.d.todayDn).length);
+  await p.click('[data-run-del]');
+  await p.click('[data-yes]');
+  await p.waitForFunction((n) => window.runback.state.workouts.length === n - 1, n0);
+  step(`Delete from Today removes it (${todays} → ${todays - 1} runs today)`);
+  await p.waitForTimeout(400);
+
   // Apple Health import is still available, in Settings
   await p.click('.topbar [data-open-settings]');
   await p.click('[data-p="import"]');

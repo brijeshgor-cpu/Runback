@@ -46,6 +46,13 @@ export function lastRunLabel(r, u) {
 }
 const fmtMinutesShort = (s) => (s % 60 ? fmtDuration(s) : `${Math.round(s / 60)} min`);
 
+/** Removes a run that was just logged and puts back the plan it completed, if any. */
+async function undoLog(app, w, planBefore) {
+  await app.deleteWorkout(w.id);
+  if (planBefore) await app.setKV('plans', (app.kv.plans || []).map((p) => (p.id === planBefore.id ? { ...p, status: planBefore.status } : p)));
+  app.toast('Run removed');
+}
+
 /** Logs a copy of the last run (duration, distance, indoor) on `ds`. Reflection and route are not copied. */
 export async function logSameAsLast(app, ds, minutes = null) {
   const last = lastRun(app);
@@ -55,11 +62,12 @@ export async function logSameAsLast(app, ds, minutes = null) {
   const tm = minutes ?? last.localMinutes ?? 12 * 60;
   const { ms, tz } = localToUtc(ds, tm);
   const dn = dayNum(ds);
-  const linked = d.plans.find((p) => p.dn === dn && (p.status === 'planned' || p.status === 'unresolved'))?.id || null;
+  const linkedPlan = d.plans.find((p) => p.dn === dn && (p.status === 'planned' || p.status === 'unresolved')) || null;
+  const linked = linkedPlan?.id || null;
   if (linked) await app.setKV('plans', (app.kv.plans || []).map((p) => (p.id === linked ? { ...p, status: 'done' } : p)), { render: false });
   const w = await app.saveWorkout({ id: uid('m-'), source: 'manual', sourceName: 'Logged in Runback', startMs: ms, tzOffsetMin: tz, localDate: ds, localMinutes: tm,
     durationSec: last.durationSec, durationKind: 'manual', distanceM: last.distanceM ?? null, indoor: last.indoor === true, reflection: null, plannedId: linked });
-  app.toast(`Logged ${dn === d.todayDn ? 'today' : fmtDay(dn)}: ${lastRunLabel(w, app.units)}`);
+  app.toast(`Logged ${dn === d.todayDn ? 'today' : fmtDay(dn)}: ${lastRunLabel(w, app.units)}`, { action: 'Undo', onAction: () => undoLog(app, w, linkedPlan) });
   return w;
 }
 
@@ -149,9 +157,11 @@ export function openLogRun(app, { workout = null, planId = null, reflectOnly = f
           const linked = workout?.plannedId || planId || d.plans.find((p) => p.dn === dn && (p.status === 'planned' || p.status === 'unresolved'))?.id || null;
           // Close first so a milestone celebration opening after the save isn't dismissed with this sheet.
           close();
+          const planBefore = !workout && linked ? (app.kv.plans || []).find((p) => p.id === linked) || null : null;
           if (linked) { const plans = (app.kv.plans || []).map((p) => (p.id === linked ? { ...p, status: 'done' } : p)); await app.setKV('plans', plans, { render: false }); }
-          await app.saveWorkout({ ...(workout ? app.workoutForSave(workout) : {}), id: workout?.id || uid('m-'), source: 'manual', sourceName: 'Logged in Runback', startMs: ms, tzOffsetMin: tz, localDate: ds, localMinutes: tm, durationSec: dur, durationKind: 'manual', distanceM, indoor, reflection, plannedId: linked });
-          app.toast(workout ? 'Run updated' : 'Run saved. Nice work.');
+          const saved = await app.saveWorkout({ ...(workout ? app.workoutForSave(workout) : {}), id: workout?.id || uid('m-'), source: 'manual', sourceName: 'Logged in Runback', startMs: ms, tzOffsetMin: tz, localDate: ds, localMinutes: tm, durationSec: dur, durationKind: 'manual', distanceM, indoor, reflection, plannedId: linked });
+          if (workout) app.toast('Run updated');
+          else app.toast('Run saved. Nice work.', { action: 'Undo', onAction: () => undoLog(app, saved, planBefore) });
         } catch (ex) { err(ex.message); app.toast(ex.message); }
       };
     },

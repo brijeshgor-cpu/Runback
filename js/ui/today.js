@@ -2,6 +2,7 @@
 import { icon, esc } from './dom.js';
 import { ring } from './charts.js';
 import { openLogRun } from './runs.js';
+import { confirmSheet } from './sheets.js';
 import { getSuggestions, addPlan, dismissSuggestion, openLetGo, openReschedule, findNext } from './plannerView.js';
 import { slotLabel, freeText } from '../engine/planner.js';
 import { goalTitle } from '../engine/goals.js';
@@ -70,6 +71,7 @@ export function render(app) {
     plan: `<button class="btn btn-secondary btn-sm" data-plan-move>Move it</button><button class="btn btn-ghost btn-sm" data-plan-letgo>Can’t make it</button>`,
     unresolved: `${f.next ? '<button class="btn btn-secondary btn-sm" data-plan-next>Plan that</button>' : ''}<button class="btn btn-ghost btn-sm" data-plan-letgo>Other options</button>`,
     suggest: `<button class="btn btn-secondary btn-sm" data-accept>Add to plan</button><button class="btn btn-ghost btn-sm" data-dismiss>Not today</button>`,
+    done: `<button class="btn btn-secondary btn-sm" data-run-edit>${icon.edit} ${f.run?.source === 'manual' ? 'Edit' : 'Details'}</button><button class="btn btn-ghost btn-sm" style="color:var(--text-2)" data-run-del>${icon.trash} Delete</button>`,
     rest: f.cand ? `<button class="btn btn-secondary btn-sm" data-accept>Plan it</button>` : '',
   }[f.kind] || '';
   const nextOf = (dn) => d.runDays.has(dn);
@@ -135,6 +137,12 @@ export function mount(root, app) {
   }
   root.querySelector('[data-log]').onclick = () => openLogRun(app, { planId: f.plan?.dn === app.d.todayDn ? f.plan.id : null });
   root.querySelector('[data-planner]').onclick = () => app.push('planner');
+  root.querySelector('[data-run-edit]')?.addEventListener('click', () => (f.run.source === 'manual' ? openLogRun(app, { workout: f.run }) : app.push('run', { id: f.run.id })));
+  root.querySelector('[data-run-del]')?.addEventListener('click', async () => {
+    if (await confirmSheet({ title: 'Delete this run?', message: `${f.run.distanceM != null ? fmtDist(f.run.distanceM, app.units) + ' · ' : ''}${fmtMinutes(f.run.durationSec)}, today. This removes the run and its reflection.`, confirm: 'Delete', danger: true })) {
+      await app.deleteWorkout(f.run.id); app.toast('Run deleted');
+    }
+  });
   root.querySelectorAll('[data-import]').forEach((b) => b.onclick = () => app.push('import'));
   root.querySelectorAll('[data-connect-health]').forEach((b) => b.onclick = () => app.push('import'));
   root.querySelector('[data-journey]')?.addEventListener('click', () => app.go('journey'));
